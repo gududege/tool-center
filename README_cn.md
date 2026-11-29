@@ -173,8 +173,8 @@ plugins/
 
 | 工作流 | 触发 | 行为 |
 | --- | --- | --- |
-| Auto Release | `main` 上 `build/config.yml` 变更 | 解析 `info.version` 得到 `v<version>`，若 GitHub Release 不存在则直接构建、打包并发布三平台产物；已存在则跳过 |
-| Auto Tag | 同上 | 若 Git tag `v<version>` 不存在则创建并推送；已存在则跳过 |
+| Auto Release | `main` 上 `build/config.yml` 或 `auto-release.yml` 自身变更 | 解析 `info.version` 得到 `v<version>`，若 GitHub Release 不存在则直接构建、打包并发布三平台产物；已存在则跳过 |
+| Auto Tag | `main` 上 `build/config.yml` 变更 | 若 Git tag `v<version>` 不存在则创建并推送；已存在则跳过 |
 
 也可以在 Actions 里手动触发：
 

@@ -173,8 +173,8 @@ The version has a single source of truth: `build/config.yml` → `info.version` 
 
 | Workflow | Trigger | Behavior |
 | --- | --- | --- |
-| Auto Release | `build/config.yml` changes on `main` | Reads `info.version`, derives `v<version>`, and builds/packages/publishes all platforms if no GitHub Release exists; otherwise skips |
-| Auto Tag | Same | Creates and pushes the `v<version>` Git tag if missing; otherwise skips |
+| Auto Release | `build/config.yml` or `auto-release.yml` itself changes on `main` | Reads `info.version`, derives `v<version>`, and builds/packages/publishes all platforms if no GitHub Release exists; otherwise skips |
+| Auto Tag | `build/config.yml` changes on `main` | Creates and pushes the `v<version>` Git tag if missing; otherwise skips |
 
 You can also trigger the pipeline manually:
 
