@@ -9,17 +9,17 @@ import (
 	domainTask "github.com/cli-tool-center/tool-center/internal/domain/task"
 )
 
-// TaskApi 任务相关 API
+// TaskApi provides task-related APIs
 type TaskApi struct {
 	service *task.Service
 }
 
-// NewTaskApi 创建任务 API
+// NewTaskApi creates the task API
 func NewTaskApi(service *task.Service) *TaskApi {
 	return &TaskApi{service: service}
 }
 
-// RunPlugin 执行插件
+// RunPlugin runs a plugin
 func (a *TaskApi) RunPlugin(req RunPluginRequest) (*RunPluginResponse, error) {
 	slog.Info("RunPlugin called", "pluginId", req.PluginID, "formData", req.FormData)
 	taskID, err := a.service.RunPlugin(req.PluginID, req.FormData)
@@ -31,7 +31,7 @@ func (a *TaskApi) RunPlugin(req RunPluginRequest) (*RunPluginResponse, error) {
 	return &RunPluginResponse{TaskID: taskID}, nil
 }
 
-// GetTask 获取单个任务
+// GetTask returns a single task
 func (a *TaskApi) GetTask(taskID string) (*TaskDto, error) {
 	t, err := a.service.GetTask(taskID)
 	if err != nil {
@@ -41,7 +41,7 @@ func (a *TaskApi) GetTask(taskID string) (*TaskDto, error) {
 	return &dto, nil
 }
 
-// GetTasks 获取所有任务
+// GetTasks returns all tasks
 func (a *TaskApi) GetTasks() ([]TaskDto, error) {
 	tasks, err := a.service.ListTasks()
 	if err != nil {
@@ -55,7 +55,7 @@ func (a *TaskApi) GetTasks() ([]TaskDto, error) {
 	return dtos, nil
 }
 
-// CancelTask 取消任务（优雅：Ctrl+C → 5min → Kill）
+// CancelTask cancels a task (graceful: Ctrl+C -> 5min -> Kill)
 func (a *TaskApi) CancelTask(taskID string) (*CancelTaskResponse, error) {
 	if err := a.service.CancelTask(taskID); err != nil {
 		return &CancelTaskResponse{Success: false}, fmt.Errorf("cancel task: %w", err)
@@ -63,7 +63,7 @@ func (a *TaskApi) CancelTask(taskID string) (*CancelTaskResponse, error) {
 	return &CancelTaskResponse{Success: true}, nil
 }
 
-// StopTask 强制停止任务（直接 Kill）
+// StopTask force-stops a task (immediate Kill)
 func (a *TaskApi) StopTask(taskID string) (*StopTaskResponse, error) {
 	if err := a.service.StopTask(taskID); err != nil {
 		return &StopTaskResponse{Success: false}, fmt.Errorf("stop task: %w", err)
@@ -71,7 +71,7 @@ func (a *TaskApi) StopTask(taskID string) (*StopTaskResponse, error) {
 	return &StopTaskResponse{Success: true}, nil
 }
 
-// DeleteTask 删除任务
+// DeleteTask deletes a task
 func (a *TaskApi) DeleteTask(taskID string) (*DeleteTaskResponse, error) {
 	if err := a.service.DeleteTask(taskID); err != nil {
 		return &DeleteTaskResponse{Success: false}, fmt.Errorf("delete task: %w", err)
@@ -79,7 +79,7 @@ func (a *TaskApi) DeleteTask(taskID string) (*DeleteTaskResponse, error) {
 	return &DeleteTaskResponse{Success: true}, nil
 }
 
-// GetTaskOutput 获取任务输出
+// GetTaskOutput returns the task output
 func (a *TaskApi) GetTaskOutput(taskID string) ([]OutputEventDto, error) {
 	events, err := a.service.GetTaskOutput(taskID)
 	if err != nil {

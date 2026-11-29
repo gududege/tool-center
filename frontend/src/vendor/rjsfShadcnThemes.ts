@@ -58,63 +58,56 @@ export function getShadcnDefaultSubThemeCss(): string {
   return rewrittenDefaultCss
 }
 
-// App color override: replaces the shadow's shadcn color variables with the app's
-// HSL values (from src/index.css :root and .dark), wrapped in hsl() because the
-// RJSF shadcn Tailwind v4 utilities consume var(--background) directly. Injected
-// AFTER the default sub-theme CSS so it wins at equal :host specificity.
-// This makes the form area's colors match the rest of the app (neutral gray).
+// App color override: replaces the shadow's shadcn variables with the app's
+// runtime tokens. The app exposes its palette on <html> as --app-* aliases
+// (see src/index.css), which inherit across the shadow boundary. This keeps the
+// form in lockstep with the app theme AND with live previews (accent color /
+// fonts are applied by writing --app-* on <html>, so the shadow form updates
+// without re-injecting any CSS here).
 export const appColorOverrideCss = `
 :host{
-  --background: hsl(0 0% 100%);
-  --foreground: hsl(0 0% 3.9%);
-  --card: hsl(0 0% 100%);
-  --card-foreground: hsl(0 0% 3.9%);
-  --popover: hsl(0 0% 100%);
-  --popover-foreground: hsl(0 0% 3.9%);
-  --primary: hsl(0 0% 9%);
-  --primary-foreground: hsl(0 0% 98%);
-  --secondary: hsl(0 0% 96.1%);
-  --secondary-foreground: hsl(0 0% 9%);
-  --muted: hsl(0 0% 96.1%);
-  --muted-foreground: hsl(0 0% 45.1%);
-  --accent: hsl(0 0% 96.1%);
-  --accent-foreground: hsl(0 0% 9%);
-  --destructive: hsl(0 84.2% 60.2%);
-  --destructive-foreground: hsl(0 0% 98%);
-  --border: hsl(0 0% 70%);
-  --input: hsl(0 0% 70%);
-  --ring: hsl(0 0% 3.9%);
-  --radius: 0.5rem;
+  --background: var(--app-background);
+  --foreground: var(--app-foreground);
+  --card: var(--app-card);
+  --card-foreground: var(--app-card-foreground);
+  --popover: var(--app-popover);
+  --popover-foreground: var(--app-popover-foreground);
+  --primary: var(--app-primary);
+  --primary-foreground: var(--app-primary-foreground);
+  --secondary: var(--app-secondary);
+  --secondary-foreground: var(--app-secondary-foreground);
+  --muted: var(--app-muted);
+  --muted-foreground: var(--app-muted-foreground);
+  --accent: var(--app-accent);
+  --accent-foreground: var(--app-accent-foreground);
+  --destructive: var(--app-destructive);
+  --destructive-foreground: var(--app-destructive-foreground);
+  --border: var(--app-border);
+  --input: var(--app-input);
+  --ring: var(--app-ring);
+  --radius: var(--app-radius);
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+  /* font-medium / font-semibold inside forms also follow the global font weight (see index.css) */
+  --font-weight-medium: max(500, var(--app-font-weight));
+  --font-weight-semibold: max(600, var(--app-font-weight));
+  font-family: var(--app-font-sans);
   /* Tailwind v4 initializes this inside an @supports block that may not apply in
      WebView2 / shadow DOM. Without it, the .border utility sets border-style to
      the initial value (none) and borders disappear. */
-  --tw-border-style: solid;
-}
-:host(.dark){
-  --background: hsl(0 0% 3.9%);
-  --foreground: hsl(0 0% 98%);
-  --card: hsl(0 0% 3.9%);
-  --card-foreground: hsl(0 0% 98%);
-  --popover: hsl(0 0% 3.9%);
-  --popover-foreground: hsl(0 0% 98%);
-  --primary: hsl(0 0% 98%);
-  --primary-foreground: hsl(0 0% 9%);
-  --secondary: hsl(0 0% 14.9%);
-  --secondary-foreground: hsl(0 0% 98%);
-  --muted: hsl(0 0% 14.9%);
-  --muted-foreground: hsl(0 0% 63.9%);
-  --accent: hsl(0 0% 14.9%);
-  --accent-foreground: hsl(0 0% 98%);
-  --destructive: hsl(0 62.8% 30.6%);
-  --destructive-foreground: hsl(0 0% 98%);
-  --border: hsl(0 0% 30%);
-  --input: hsl(0 0% 30%);
-  --ring: hsl(0 0% 83.1%);
   --tw-border-style: solid;
 }
 /* Extra fallback: make sure any element carrying the .border class actually
    renders a solid border, independent of the @layer properties initialization. */
 .border {
   border-style: solid;
+}
+
+/* FieldTemplate renders field descriptions as
+   "text-xs font-medium text-muted-foreground"; the font-medium utility pins
+   the weight to 500 and hides the app's Font weight setting. Descriptions are
+   body text, so let them inherit the base weight (labels/headings keep theirs). */
+.text-muted-foreground {
+  font-weight: inherit;
 }
 `

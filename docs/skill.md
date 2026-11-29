@@ -1,15 +1,15 @@
 # Plugin Authoring Skill
 
-**Project:** CLI Tool Center  
-**Version:** 1.0  
-**Last Updated:** 2026-07-12
+**Project:** CLI Tool Center
+**Version:** 1.1
+**Last Updated:** 2026-11-29
 
 ---
 
-## 1. 目录结构模板
+## 1. Directory template
 
 ```text
-plugins/<plugin-id>/
+plugins/<platform>/<plugin-id>/
 ├── plugin.json
 ├── schema.json
 ├── uischema.json
@@ -17,13 +17,19 @@ plugins/<plugin-id>/
 └── README.md
 ```
 
+`<platform>` is one of `windows-amd64`, `linux-amd64`, `darwin-arm64` in this repository.
+At runtime the app scans the **direct subdirectories** of the configured plugin directory,
+so a packaged build ships `plugins/<plugin-id>/` (no platform level) next to the executable.
+Set the directory under **Settings → Plugins** (default `./plugins`, relative to the working
+directory); the sidebar reload button reloads the plugin list without restarting the app.
+
 ---
 
-## 2. plugin.json 速查
+## 2. plugin.json quick reference
 
 ```json
 {
-  "$schema": "../../docs/plugin.schema.json",
+  "$schema": "../../plugin.schema.json",
   "schemaVersion": "1.0",
   "id": "<plugin-id>",
   "name": "<English Name>",
@@ -45,14 +51,20 @@ plugins/<plugin-id>/
   "execution": {
     "target": "<executable>",
     "runner": "binary",
+    "workingDirectory": ".",
+    "environment": { "LOG_LEVEL": "info" },
     "parameters": []
   }
 }
 ```
 
+- `id` must be globally unique (`a-zA-Z0-9._-`) and matches the directory name by convention.
+- `runner` is one of `binary` (default), `cmd`, `bat`, `powershell`, `sh`, `python`, `nodejs`.
+- Localized fields (`name_cn`, `description_cn`, `group_cn`, `title_cn`, ...) are used when the UI language is Chinese.
+
 ---
 
-## 3. Parameter Mapping 速查
+## 3. Parameter mapping quick reference
 
 ```json
 { "field": "x", "kind": "argument" }
@@ -68,31 +80,31 @@ plugins/<plugin-id>/
 
 ---
 
-## 4. Widget 速查
+## 4. Widgets
 
-### 4.1 本地自定义（优先使用）
+### 4.1 Local custom widgets (preferred)
 
-| 效果     | uischema Control options     |
-| -------- | ---------------------------- |
-| 目录选择 | `{ "folderPicker": true }`   |
-| 文件选择 | `{ "filePicker": true }`     |
-| 保存文件 | `{ "saveFilePicker": true }` |
+| Purpose        | uischema Control options     |
+| -------------- | ---------------------------- |
+| Directory pick | `{ "folderPicker": true }`   |
+| File pick      | `{ "filePicker": true }`     |
+| Save file      | `{ "saveFilePicker": true }` |
 
-### 4.2 RJSF 内置 widget
+### 4.2 RJSF built-in widgets
 
-| 效果     | options                       |
-| -------- | ----------------------------- |
-| 多行文本 | `{ "widget": "textarea" }`    |
-| 单选按钮 | `{ "widget": "radio" }`       |
-| 下拉选择 | `{ "widget": "select" }`      |
-| 隐藏字段 | `{ "widget": "hidden" }`      |
-| 范围滑块 | `{ "widget": "range" }`       |
-| 数字步进 | `{ "widget": "updown" }`      |
-| 密码输入 | `{ "inputType": "password" }` |
+| Purpose       | options                       |
+| ------------- | ----------------------------- |
+| Multi-line    | `{ "widget": "textarea" }`    |
+| Radio group   | `{ "widget": "radio" }`       |
+| Dropdown      | `{ "widget": "select" }`      |
+| Hidden field  | `{ "widget": "hidden" }`      |
+| Range slider  | `{ "widget": "range" }`       |
+| Number step   | `{ "widget": "updown" }`      |
+| Password      | `{ "inputType": "password" }` |
 
-### 4.3 Format 自动控件
+### 4.3 Format-driven controls
 
-| Format        | 控件           |
+| Format        | Control        |
 | ------------- | -------------- |
 | `email`       | email          |
 | `uri` / `url` | url            |
@@ -104,7 +116,7 @@ plugins/<plugin-id>/
 
 ---
 
-## 5. schema.json 字段速查
+## 5. schema.json quick reference
 
 ```json
 {
@@ -146,9 +158,10 @@ plugins/<plugin-id>/
 
 ---
 
-## 6. uischema.json 模板
+## 6. uischema.json template
 
-**所有字段必须在 Group 内**（包括单字段），否则会被排到所有 Group 之后。
+**Every field must live inside a Group** (single-field groups included), otherwise it is
+rendered after all groups.
 
 ```json
 {
@@ -171,43 +184,44 @@ plugins/<plugin-id>/
 }
 ```
 
-配合 `oneOf` / `dependencies` 时，**每个分支的字段仍需分别放在 Group 内**。被条件过滤为空的 Group 会自动隐藏。
+With `oneOf` / `dependencies`, keep the fields of every branch inside its own Group; groups
+whose fields are filtered out by the current branch are hidden automatically.
 
 ---
 
-## 7. 常用命令
+## 7. Common commands
 
 ```bash
-# 验证 Go 后端
+# Validate the Go backend
 go test ./...
 
-# 验证前端
+# Validate the frontend
 cd frontend
 npm run test
 npm run build
 
-# 重新生成 Wails 绑定（修改 Go API 后）
-wails generate module
+# Regenerate Wails bindings (after changing the Go API)
+wails3 generate bindings -ts
 ```
 
 ---
 
-## 8. 避坑清单
+## 8. Pitfall checklist
 
-- `id` 必须全局唯一，且只能使用 `a-zA-Z0-9._-`。
-- `schema.json` 必须使用 `$schema: https://json-schema.org/draft/2020-12/schema`。
-- `uischema.json` 使用 JSON Forms 格式，`scope` 为 `#/properties/<field>`。
-- 本地选择器使用 `options.folderPicker` / `options.filePicker` / `options.saveFilePicker`，不是 format。
-- 通用 widget 使用 `options.widget`，不是 `options.format`。
-- `switch` 在 false 时不输出任何参数；需要显式 false 时用 `bool-option` 或 `dual-switch`。
-- 数组默认渲染为复选框组；需要下拉多选用 `options.widget: select`。
-- 表单校验通过后才会保存历史，保存历史不依赖运行结果。
-- **所有字段必须在 Group 内**，即使是单字段（如 discriminator selector），否则会被排到所有 Group 之后。空 Group（因 `oneOf`/`dependencies` 条件导致字段不存在）会自动隐藏。
+- `id` must be globally unique and may only use `a-zA-Z0-9._-`.
+- `schema.json` must declare `$schema: https://json-schema.org/draft/2020-12/schema`.
+- `uischema.json` uses the JSON Forms format with `scope: "#/properties/<field>"`.
+- Local pickers use `options.folderPicker` / `options.filePicker` / `options.saveFilePicker`, not `format`.
+- Generic widgets use `options.widget`, not `options.format`.
+- A `switch` emits nothing when false; use `bool-option` or `dual-switch` when an explicit false must be passed.
+- Arrays render as a checkbox group by default; use `options.widget: select` for a multi-select dropdown.
+- History is saved only after form validation passes (latest 5 entries in `history.json`), independent of the run result.
+- **Every field must live inside a Group**, even a single discriminator selector; empty groups hide automatically.
 
 ---
 
-## 9. 参考
+## 9. References
 
 - [Plugin Authoring Guide](./usage.md)
-- [Plugin Specification](./Plugin%20Specification.md)
+- [Plugin JSON Schema](../plugins/plugin.schema.json)
 - [RJSF Widgets](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/widgets)

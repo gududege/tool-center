@@ -24,7 +24,7 @@ type runningProcess struct {
 	cmd       *exec.Cmd
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
-	killTimer *time.Timer // Cancel 兜底 Kill 定时器，nil 表示未启用
+	killTimer *time.Timer // Fallback Kill timer for Cancel; nil means not enabled
 }
 
 func NewRunner(runnerPaths, runnerOptions map[string]string) *Runner {
@@ -148,7 +148,7 @@ func (r *Runner) Wait(processID string) (int, error) {
 	return exitCode, nil
 }
 
-// Cancel 优雅取消：发 Ctrl+C → 等 5min → Kill（兜底）
+// Cancel performs a graceful cancel: send Ctrl+C -> wait 5min -> Kill (fallback)
 func (r *Runner) Cancel(processID string) error {
 	r.mu.Lock()
 	rp, ok := r.processes[processID]
@@ -158,13 +158,13 @@ func (r *Runner) Cancel(processID string) error {
 	}
 
 	if sendInterrupt(rp.cmd.Process) {
-		// 信号已发出 → 等 5 分钟让进程优雅退出再 Kill
-		// 使用 AfterFunc 以便进程提前退出时能通过 Stop 取消
+		// Signal sent -> wait 5 minutes for the process to exit gracefully, then Kill
+		// Use AfterFunc so it can be cancelled via Stop if the process exits early
 		rp.killTimer = time.AfterFunc(5*time.Minute, func() {
 			rp.cmd.Process.Kill()
 		})
 	} else {
-		// 进程无控制台（PowerShell with HideWindow），无法发信号 → 直接 Kill
+		// The process has no console (PowerShell with HideWindow); cannot send a signal -> Kill directly
 		rp.cmd.Process.Kill()
 	}
 
@@ -172,7 +172,7 @@ func (r *Runner) Cancel(processID string) error {
 	return nil
 }
 
-// Stop 强制停止：直接 Kill
+// Stop force-stops: Kill directly
 func (r *Runner) Stop(processID string) error {
 	r.mu.Lock()
 	rp, ok := r.processes[processID]

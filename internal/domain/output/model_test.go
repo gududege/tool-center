@@ -37,7 +37,7 @@ func TestOutputBuffer_FIFOEviction(t *testing.T) {
 		MaxLen: maxLen,
 	}
 
-	// 追加 5 个事件，超出限制
+	// Append 5 events, exceeding the limit
 	for i := 0; i < 5; i++ {
 		buf.Append(OutputEvent{
 			ID:      string(rune('0' + i)),
@@ -45,7 +45,7 @@ func TestOutputBuffer_FIFOEviction(t *testing.T) {
 		})
 	}
 
-	// 最多保留 maxLen 条
+	// At most maxLen entries are kept
 	if len(buf.Events) > maxLen {
 		t.Errorf("expected at most %d events, got %d", maxLen, len(buf.Events))
 	}

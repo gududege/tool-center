@@ -1,9 +1,9 @@
 package events
 
-// Handler 事件处理器
+// Handler is an event handler
 type Handler func(event DomainEvent)
 
-// Bus 事件总线接口
+// Bus is the event bus interface
 type Bus interface {
 	Publish(event DomainEvent)
 	Subscribe(topic string, handler Handler) func()

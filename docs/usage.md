@@ -1,14 +1,14 @@
 # Plugin Authoring Guide
 
-**Project:** CLI Tool Center  
-**Version:** 1.0  
-**Last Updated:** 2026-07-12
+**Project:** CLI Tool Center
+**Version:** 1.1
+**Last Updated:** 2026-11-29
 
 ---
 
-## 1. 快速开始
+## 1. Quick start
 
-一个最小插件只需要：
+A minimal plugin needs:
 
 ```text
 plugins/my-tool/
@@ -17,19 +17,25 @@ plugins/my-tool/
 └── my-tool.exe
 ```
 
-1. 在 `plugins/` 下新建一个目录，目录名即为插件 ID。
-2. 创建 `plugin.json` 描述插件。
-3. 创建 `schema.json` 描述表单。
-4. 放入可执行文件。
-5. 重启 CLI Tool Center，左侧导航树会自动出现该插件。
+1. Create a directory under the plugin directory; the directory name is usually the plugin ID.
+2. Add `plugin.json` describing the plugin.
+3. Add `schema.json` describing the form.
+4. Put the executable in the same directory.
+5. Reload plugins with the sidebar reload button (or restart CLI Tool Center); the plugin appears in the navigation tree.
+
+> In this repository plugins are grouped by platform (`plugins/windows-amd64/<id>`, ...).
+> The app scans the **direct subdirectories** of the configured plugin directory, so when running
+> from the repository root set **Settings → Plugins → Plugin directory** to `./plugins/<platform>`
+> (for example `./plugins/windows-amd64`). Release builds ship `plugins/<id>/` next to the executable,
+> which the default `./plugins` resolves to.
 
 ---
 
-## 2. plugin.json 详解
+## 2. plugin.json in detail
 
 ```json
 {
-  "$schema": "../../docs/plugin.schema.json",
+  "$schema": "../../plugin.schema.json",
   "schemaVersion": "1.0",
   "id": "my-tool",
   "name": "My Tool",
@@ -63,30 +69,30 @@ plugins/my-tool/
 }
 ```
 
-### 2.1 字段速查
+### 2.1 Field reference
 
-| 字段                             | 必填 | 说明                                                                                             |
-| -------------------------------- | ---- | ------------------------------------------------------------------------------------------------ |
-| `id`                             | 是   | 唯一标识，仅含 `a-zA-Z0-9._-`                                                                    |
-| `name`                           | 是   | 英文名称                                                                                         |
-| `name_cn`                        | 否   | 中文名称                                                                                         |
-| `description` / `description_cn` | 否   | 描述                                                                                             |
-| `navigation.group`               | 是   | 菜单路径数组，支持多级                                                                           |
-| `navigation.group_cn`            | 否   | 中文菜单路径                                                                                     |
-| `navigation.order`               | 否   | 排序，越小越靠前                                                                                 |
-| `form.schema`                    | 是   | schema.json 路径                                                                                 |
-| `form.uischema`                  | 否   | uischema.json 路径                                                                               |
-| `execution.target`               | 是   | 目标文件路径（可执行文件或脚本等）                                                               |
-| `execution.runner`               | 否   | 运行器类型。可选 `binary`（默认,直接执行）、`cmd`、`bat`、`powershell`、`sh`、`python`、`nodejs` |
-| `execution.workingDirectory`     | 否   | 工作目录                                                                                         |
-| `execution.environment`          | 否   | 环境变量键值对                                                                                   |
-| `execution.parameters`           | 否   | 表单字段到 CLI 参数映射                                                                          |
+| Field                             | Required | Description                                                                                     |
+| --------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `id`                              | Yes      | Unique identifier, only `a-zA-Z0-9._-`                                                           |
+| `name`                            | Yes      | English name                                                                                     |
+| `name_cn`                         | No       | Chinese name                                                                                     |
+| `description` / `description_cn`  | No       | Descriptions                                                                                     |
+| `navigation.group`                | Yes      | Menu path array, supports multiple levels                                                        |
+| `navigation.group_cn`             | No       | Chinese menu path                                                                                |
+| `navigation.order`                | No       | Sort order, lower comes first                                                                    |
+| `form.schema`                     | Yes      | Path to schema.json                                                                              |
+| `form.uischema`                   | No       | Path to uischema.json                                                                            |
+| `execution.target`                | Yes      | Target file path (executable, script, ...)                                                       |
+| `execution.runner`                | No       | Runner type: `binary` (default, execute directly), `cmd`, `bat`, `powershell`, `sh`, `python`, `nodejs` |
+| `execution.workingDirectory`      | No       | Working directory                                                                                |
+| `execution.environment`           | No       | Environment variable key/value pairs                                                             |
+| `execution.parameters`            | No       | Form field to CLI argument mapping                                                               |
 
 ---
 
-## 3. schema.json 详解
+## 3. schema.json in detail
 
-CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
+CLI Tool Center uses **JSON Schema draft 2020-12** to describe forms.
 
 ```json
 {
@@ -112,24 +118,26 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-### 3.1 本地化
+### 3.1 Localization
 
-- `title_cn`：中文标题
-- `description_cn`：中文描述
-- `anyOf` / `oneOf` 子项也可使用 `title_cn`
+- `title_cn`: Chinese title
+- `description_cn`: Chinese description
+- `anyOf` / `oneOf` items may also provide `title_cn`
 
-### 3.2 字段类型与默认控件
+Localized values apply when the UI language is Chinese; otherwise the English fields are used.
 
-| Schema Type            | 默认控件     |
-| ---------------------- | ------------ |
-| `string`               | 文本输入     |
-| `string` + `enum`      | 下拉选择     |
-| `integer` / `number`   | 数字输入     |
-| `boolean`              | 复选框       |
-| `array` + `enum` items | 复选框组     |
-| `object`               | 嵌套对象卡片 |
+### 3.2 Field types and default widgets
 
-### 3.3 常用 format
+| Schema Type            | Default widget      |
+| ---------------------- | ------------------- |
+| `string`               | Text input          |
+| `string` + `enum`      | Dropdown            |
+| `integer` / `number`   | Number input        |
+| `boolean`              | Checkbox            |
+| `array` + `enum` items | Checkbox group      |
+| `object`               | Nested object card  |
+
+### 3.3 Common formats
 
 ```json
 {
@@ -145,11 +153,11 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 
 ---
 
-## 4. uischema.json 详解
+## 4. uischema.json in detail
 
-`uischema.json` 使用 **JSON Forms** 风格描述布局，运行时会自动展平为 RJSF 的 `uiSchema`。
+`uischema.json` uses the **JSON Forms** layout style; the app flattens it into an RJSF `uiSchema` at runtime.
 
-### 4.1 基本结构
+### 4.1 Basic structure
 
 ```json
 {
@@ -168,17 +176,17 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-### 4.2 布局元素
+### 4.2 Layout elements
 
-| 元素                          | 说明                                      |
-| ----------------------------- | ----------------------------------------- |
-| `VerticalLayout`              | 垂直排列子元素                            |
-| `HorizontalLayout`            | 水平排列子元素                            |
-| `Group`                       | 带边框卡片分组                            |
-| `Categorization` / `Category` | 分组容器                                  |
-| `Control`                     | 单个字段，scope 为 `#/properties/<field>` |
+| Element                       | Description                                          |
+| ----------------------------- | ---------------------------------------------------- |
+| `VerticalLayout`              | Stack child elements vertically                      |
+| `HorizontalLayout`            | Lay child elements out horizontally                  |
+| `Group`                       | Bordered card grouping                               |
+| `Categorization` / `Category` | Group container                                      |
+| `Control`                     | Single field, scope is `#/properties/<field>`        |
 
-### 4.3 Control Options
+### 4.3 Control options
 
 ```json
 {
@@ -188,39 +196,39 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-| Option           | 值                                                              | 说明             |
-| ---------------- | --------------------------------------------------------------- | ---------------- |
-| `folderPicker`   | `true`                                                          | 目录选择器       |
-| `filePicker`     | `true`                                                          | 文件选择器       |
-| `saveFilePicker` | `true`                                                          | 保存文件选择器   |
-| `widget`         | `"radio"`, `"select"`, `"textarea"`, `"range"`, `"hidden"`, ... | RJSF widget 名称 |
-| `inputType`      | `"password"`, `"number"`, ...                                   | HTML input type  |
+| Option           | Value                                                           | Description        |
+| ---------------- | --------------------------------------------------------------- | ------------------ |
+| `folderPicker`   | `true`                                                          | Directory picker   |
+| `filePicker`     | `true`                                                          | File picker        |
+| `saveFilePicker` | `true`                                                          | Save-file picker   |
+| `widget`         | `"radio"`, `"select"`, `"textarea"`, `"range"`, `"hidden"`, ... | RJSF widget name   |
+| `inputType`      | `"password"`, `"number"`, ...                                   | HTML input type    |
 
-### 4.4 支持的 widget 列表
+### 4.4 Supported widgets
 
-**RJSF / shadcn 内置：**
+**RJSF / shadcn built-in:**
 
-| Widget     | 适用类型                            | 说明           |
-| ---------- | ----------------------------------- | -------------- |
-| `checkbox` | boolean                             | 复选框（默认） |
-| `radio`    | boolean / enum string               | 单选按钮组     |
-| `select`   | boolean / enum string / enum array  | 下拉选择       |
-| `textarea` | string                              | 多行文本       |
-| `hidden`   | string / number / integer / boolean | 隐藏字段       |
-| `range`    | number / integer                    | 滑块           |
-| `updown`   | number / integer                    | 数字步进器     |
-| `color`    | string                              | 颜色选择       |
-| `password` | string                              | 密码输入       |
+| Widget     | Applicable types                    | Description         |
+| ---------- | ----------------------------------- | ------------------- |
+| `checkbox` | boolean                             | Checkbox (default)  |
+| `radio`    | boolean / enum string               | Radio group         |
+| `select`   | boolean / enum string / enum array  | Dropdown            |
+| `textarea` | string                              | Multi-line text     |
+| `hidden`   | string / number / integer / boolean | Hidden field        |
+| `range`    | number / integer                    | Slider              |
+| `updown`   | number / integer                    | Number stepper      |
+| `color`    | string                              | Color picker        |
+| `password` | string                              | Password input      |
 
-**本地自定义：**
+**Local custom widgets:**
 
-| Widget           | 说明           |
-| ---------------- | -------------- |
-| `folderPicker`   | 目录选择对话框 |
-| `filePicker`     | 文件选择对话框 |
-| `saveFilePicker` | 保存文件对话框 |
+| Widget           | Description            |
+| ---------------- | ---------------------- |
+| `folderPicker`   | Directory dialog       |
+| `filePicker`     | File dialog            |
+| `saveFilePicker` | Save-file dialog       |
 
-### 4.5 完整 widget 示例
+### 4.5 Complete widget example
 
 ```json
 {
@@ -286,35 +294,38 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
   ]
 }
 ```
+
 ---
 
-### 4.6 Group 包裹规则
+### 4.6 Group wrapping rules
 
-`BorderedObjectFieldTemplate` 的渲染顺序是 **先 Group，后剩余字段**：
+`BorderedObjectFieldTemplate` renders **groups first, then any remaining fields**:
 
 ```text
 ┌─ Group ───────────────────┐
-│   field-a, field-b, ...   │  ← 按 uischema 中 Group 的顺序
+│   field-a, field-b, ...   │  ← in the order declared in the Group list
 └───────────────────────────┘
 ┌─ Group ───────────────────┐
 │   field-c, ...            │
 └───────────────────────────┘
-┌─ 🔻 未被 Group 包裹的字段 ──┐
-│   field-x                  │  ← 被排到最后
-└────────────────────────────┘
+┌─ 🔻 Fields outside any Group ─┐
+│   field-x                     │  ← pushed to the end
+└───────────────────────────────┘
 ```
 
-**因此每个字段都必须在至少一个 Group 内**，包括单字段场景（如 discriminator selector），否则会被渲染到所有 Group 之后，破坏预期顺序。
+**Every field must therefore live inside at least one Group**, including single-field cases
+such as a discriminator selector; otherwise it renders after all groups and breaks the intended order.
 
-**空 Group 自动隐藏**：当 `oneOf` / `dependencies` / `if-then` 条件导致某 Group 内的所有字段在当前分支中不存时，该 Group 容器不会渲染（不会出现空心边框）。
+**Empty groups hide automatically**: when `oneOf` / `dependencies` / `if-then` conditions remove
+all fields of a group in the current branch, the group container is not rendered (no empty frame).
 
-**推荐分组策略**：
+**Recommended grouping:**
 
-- 按业务语义分组（如 `Target Configuration`、`Metadata`）
-- 条件性字段独立分组（如 `Payload (Bundle Mode)`，仅 `mode=bundle` 时该 Group 有内容）
-- 单字段也用 Group 包裹，标签起说明性作用（如 `Command`）
+- Group by business meaning (e.g. `Target Configuration`, `Metadata`).
+- Give conditional fields their own group (e.g. `Payload (Bundle Mode)`, only populated when `mode=bundle`).
+- Wrap single fields in a Group too; the label acts as a hint (e.g. `Command`).
 
-**配合 `oneOf` / `dependencies` 示例**（精简后的 `schema.json`）：
+**Example with `oneOf` / `dependencies`** (trimmed `schema.json`):
 
 ```json
 {
@@ -343,7 +354,7 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-对应的 `uischema.json` 所有字段都在 Group 内：
+The matching `uischema.json` keeps every field inside a Group:
 
 ```json
 {
@@ -375,35 +386,35 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-选择 `build` 时只显示 Command + Build Configuration；选择 `inspect` 时只显示 Command + Inspect。空 Group 不渲染。
+With `build` selected only Command + Build Configuration show; with `inspect` only Command + Inspect show. Empty groups are not rendered.
 
 ---
 
-## 5. Parameter Mapping
+## 5. Parameter mapping
 
-`execution.parameters` 定义表单数据如何转换为 CLI 参数。
+`execution.parameters` defines how form data becomes CLI arguments.
 
-### 5.1 参数类型
+### 5.1 Parameter kinds
 
-| Kind             | 字段值       | 输出           |
+| Kind             | Field value  | Output         |
 | ---------------- | ------------ | -------------- |
 | `argument`       | `"value"`    | `value`        |
 | `argument-array` | `["a", "b"]` | `a b`          |
 | `option`         | `"value"`    | `--flag value` |
 | `switch`         | `true`       | `--flag`       |
-| `switch`         | `false`      | （无输出）     |
+| `switch`         | `false`      | (nothing)      |
 | `bool-option`    | `true`       | `--flag true`  |
 | `bool-option`    | `false`      | `--flag false` |
 | `dual-switch`    | `true`       | `--trueFlag`   |
 | `dual-switch`    | `false`      | `--falseFlag`  |
 
-### 5.2 option-array 风格
+### 5.2 option-array styles
 
 ```json
 { "field": "tags", "kind": "option-array", "flag": "--tag", "style": "repeat" }
 ```
 
-输出：
+Output:
 
 ```bash
 --tag a --tag b --tag c
@@ -419,7 +430,7 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-输出：
+Output:
 
 ```bash
 --tags a,b,c
@@ -435,7 +446,7 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 }
 ```
 
-输出：
+Output:
 
 ```bash
 --tags=a,b,c
@@ -443,13 +454,13 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 
 ---
 
-## 6. 完整示例：文件拷贝工具
+## 6. Complete example: file copy tool
 
 ### plugin.json
 
 ```json
 {
-  "$schema": "../../docs/plugin.schema.json",
+  "$schema": "../../plugin.schema.json",
   "schemaVersion": "1.0",
   "id": "file-copy",
   "name": "File Copy",
@@ -542,19 +553,19 @@ CLI Tool Center 使用 **JSON Schema draft 2020-12** 描述表单。
 
 ---
 
-## 7. 调试技巧
+## 7. Debugging tips
 
-1. **表单不显示**：检查 `plugin.json` 的 `form.schema` 路径是否正确，以及 `schema.json` 是否为合法 JSON。
-2. **widget 不生效**：确认 `uischema.json` 中 `options.widget` 或 `options.folderPicker` 等配置正确，并检查插件是否已重新加载。
-3. **参数不对**：使用底部 **Preview** 按钮实时查看生成的命令行。
-4. **校验失败**：确保 `schema.json` 声明 `$schema: https://json-schema.org/draft/2020-12/schema`。
-5. **历史加载**：点击 Run 且校验通过后，当前参数会自动保存到插件目录的 `history.json`，最多保留 5 条。
+1. **Form does not show**: check the `form.schema` path in `plugin.json` and that `schema.json` is valid JSON.
+2. **Widget has no effect**: verify `options.widget` / `options.folderPicker` in `uischema.json`, and reload plugins so the change is picked up.
+3. **Arguments are wrong**: toggle **Preview** in the workspace toolbar to inspect the generated command line live.
+4. **Validation fails**: make sure `schema.json` declares `$schema: https://json-schema.org/draft/2020-12/schema`.
+5. **History**: after clicking Run and passing validation, the current parameters are saved to `history.json` in the plugin directory (latest 5 entries).
 
 ---
 
-## 8. 参考
+## 8. References
 
-- [Plugin Specification](./Plugin%20Specification.md)
-- [Frontend Design](./Frontend%20Design.md)
-- [RJSF Widgets 官方文档](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/widgets)
+- [Plugin Authoring Skill](./skill.md)
+- [Plugin JSON Schema](../plugins/plugin.schema.json)
+- [RJSF Widgets documentation](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/widgets)
 - [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/schema)

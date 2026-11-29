@@ -20,8 +20,8 @@ func TestService_GetSettings(t *testing.T) {
 	if s == nil {
 		t.Fatal("expected non-nil settings")
 	}
-	if s.Theme != "dark" {
-		t.Errorf("Theme = %s, want dark", s.Theme)
+	if s.Theme != "system" {
+		t.Errorf("Theme = %s, want system", s.Theme)
 	}
 }
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/plugin.schema.json",
   "title": "CLI Tool Center Plugin",
-  "description": "插件主配置文件 schema。所有插件目录下必须包含一个 plugin.json，且符合此 schema。",
+  "description": "Schema for the plugin main configuration file. Every plugin directory must contain a plugin.json that validates against this schema.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -14,58 +14,58 @@
   "properties": {
     "$schema": {
       "type": "string",
-      "description": "指向本 schema 的路径，仅用于 IDE 提示和校验。"
+      "description": "Path to this schema; used for IDE hints and validation only."
     },
     "schemaVersion": {
       "type": "string",
-      "description": "插件规范版本，当前固定为 1.0。",
+      "description": "Plugin specification version, currently fixed at 1.0.",
       "enum": ["1.0"]
     },
     "id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9._-]+$",
-      "description": "插件唯一标识，只能包含字母、数字、点、下划线和连字符。"
+      "description": "Unique plugin identifier; letters, digits, dots, underscores and hyphens only."
     },
     "name": {
       "type": "string",
-      "description": "插件英文显示名称。"
+      "description": "Plugin display name (English)."
     },
     "name_cn": {
       "type": "string",
-      "description": "插件中文显示名称（可选）。"
+      "description": "Plugin display name in Chinese (optional)."
     },
     "description": {
       "type": "string",
-      "description": "插件英文描述。"
+      "description": "Plugin description (English)."
     },
     "description_cn": {
       "type": "string",
-      "description": "插件中文描述（可选）。"
+      "description": "Plugin description in Chinese (optional)."
     },
     "version": {
       "type": "string",
-      "description": "插件版本号，建议 SemVer。"
+      "description": "Plugin version, SemVer recommended."
     },
     "author": {
       "type": "string",
-      "description": "插件作者。"
+      "description": "Plugin author."
     },
     "homepage": {
       "type": "string",
-      "description": "插件主页或仓库地址（可选）。"
+      "description": "Plugin homepage or repository URL (optional)."
     },
     "icon": {
       "type": "string",
-      "description": "图标路径，支持 svg / png / ico，相对插件目录。"
+      "description": "Icon path relative to the plugin directory; svg / png / ico supported."
     },
     "navigation": {
       "type": "object",
-      "description": "定义插件在左侧导航树中的位置。",
+      "description": "Placement of the plugin in the sidebar navigation tree.",
       "required": ["group"],
       "properties": {
         "group": {
           "type": "array",
-          "description": "导航分组路径，每一项对应一级菜单。",
+          "description": "Navigation group path; each item is one menu level.",
           "items": {
             "type": "string"
           },
@@ -73,62 +73,62 @@
         },
         "group_cn": {
           "type": "array",
-          "description": "中文导航分组路径（可选）。",
+          "description": "Navigation group path in Chinese (optional).",
           "items": {
             "type": "string"
           }
         },
         "order": {
           "type": "integer",
-          "description": "同组内排序，数值越小越靠前。",
+          "description": "Sort order within the same group; lower values come first.",
           "default": 0
         }
       }
     },
     "form": {
       "type": "object",
-      "description": "表单定义。",
+      "description": "Form definition.",
       "required": ["schema"],
       "properties": {
         "schema": {
           "type": "string",
-          "description": "schema.json 文件路径，相对插件目录。"
+          "description": "Path to schema.json, relative to the plugin directory."
         },
         "uischema": {
           "type": "string",
-          "description": "uischema.json 文件路径，相对插件目录（可选）。"
+          "description": "Path to uischema.json, relative to the plugin directory (optional)."
         }
       }
     },
     "execution": {
       "type": "object",
-      "description": "CLI 执行配置。",
+      "description": "CLI execution configuration.",
       "required": ["target"],
       "properties": {
         "target": {
           "type": "string",
-          "description": "目标文件路径，相对插件目录或绝对路径。"
+          "description": "Target file path, relative to the plugin directory or absolute."
         },
         "runner": {
           "type": "string",
-          "description": "运行器类型，决定如何执行 target。省略时默认 binary（直接执行）。",
+          "description": "Runner type that decides how target is executed. Defaults to binary (execute directly).",
           "enum": ["binary", "cmd", "bat", "powershell", "sh", "python", "nodejs"],
           "default": "binary"
         },
         "workingDirectory": {
           "type": "string",
-          "description": "工作目录（可选），默认为插件目录。"
+          "description": "Working directory (optional); defaults to the plugin directory."
         },
         "environment": {
           "type": "object",
-          "description": "额外环境变量。",
+          "description": "Additional environment variables.",
           "additionalProperties": {
             "type": "string"
           }
         },
         "parameters": {
           "type": "array",
-          "description": "表单字段到 CLI 参数的映射列表。",
+          "description": "List of form field to CLI argument mappings.",
           "items": {
             "$ref": "#/$defs/parameter"
           }
@@ -137,19 +137,19 @@
     },
     "output": {
       "type": "object",
-      "description": "输出配置（可选）。",
+      "description": "Output configuration (optional).",
       "properties": {
         "type": {
           "type": "string",
           "enum": ["text", "json", "structured"],
           "default": "text",
-          "description": "输出类型提示。"
+          "description": "Output type hint."
         }
       }
     },
     "capabilities": {
       "type": "array",
-      "description": "能力标签（可选）。",
+      "description": "Capability tags (optional).",
       "items": {
         "type": "string"
       }
@@ -158,12 +158,12 @@
   "$defs": {
     "parameter": {
       "type": "object",
-      "description": "单个表单字段到 CLI 参数的映射。",
+      "description": "Mapping from one form field to CLI arguments.",
       "required": ["field", "kind"],
       "properties": {
         "field": {
           "type": "string",
-          "description": "schema.json 中的字段名。"
+          "description": "Field name from schema.json."
         },
         "kind": {
           "type": "string",
@@ -176,32 +176,32 @@
             "bool-option",
             "dual-switch"
           ],
-          "description": "参数类型。"
+          "description": "Parameter kind."
         },
         "flag": {
           "type": "string",
-          "description": "选项/开关的前置标志，如 --project 或 -i。"
+          "description": "Prefix flag for options/switches, e.g. --project or -i."
         },
         "trueFlag": {
           "type": "string",
-          "description": "dual-switch 为 true 时输出的标志。"
+          "description": "Flag emitted when a dual-switch is true."
         },
         "falseFlag": {
           "type": "string",
-          "description": "dual-switch 为 false 时输出的标志。"
+          "description": "Flag emitted when a dual-switch is false."
         },
         "style": {
           "type": "string",
           "enum": ["repeat", "join", "equals"],
-          "description": "option-array 的输出风格。"
+          "description": "Output style for option-array."
         },
         "separator": {
           "type": "string",
-          "description": "join/equals 风格下的分隔符，默认逗号。"
+          "description": "Separator for join/equals styles; defaults to a comma."
         },
         "order": {
           "type": "integer",
-          "description": "参数输出顺序（可选），默认按定义顺序。"
+          "description": "Argument output order (optional); defaults to definition order."
         }
       }
     }

@@ -1,29 +1,16 @@
 import '@testing-library/jest-dom'
 
-// Mock Wails runtime
-const mockWailsApi = {
-  GetPlugins: vi.fn(),
-  GetPlugin: vi.fn(),
-  ReloadPlugins: vi.fn(),
-  ValidateFormData: vi.fn(),
-}
+// Global next-themes stub: components read theme state (resolvedTheme etc.) via useTheme,
+// but ThemeProvider is only mounted in main.tsx and is not rendered in the test environment.
+vi.mock('next-themes', () => ({
+  ThemeProvider: ({ children }: { children: any }) => children,
+  useTheme: () => ({
+    theme: 'dark',
+    resolvedTheme: 'dark',
+    setTheme: vi.fn(),
+  }),
+}))
 
-// Set up both possible Wails namespaces for testing
-Object.defineProperty(window, 'go', {
-  value: {
-    main: {
-      PluginApi: { ...mockWailsApi },
-      TaskApi: {},
-      SettingsApi: {},
-      SystemApi: {},
-    },
-    wails: {
-      PluginApi: { ...mockWailsApi },
-      TaskApi: {},
-      SettingsApi: {},
-      SystemApi: {},
-    },
-  },
-  writable: true,
-  configurable: true,
-})
+// Wails v3: backend calls go through the wails3-generated bindings module (@bindings/*),
+// events go through @wailsio/runtime. Each test file stubs them on demand with vi.mock('@bindings/...'),
+// and no longer relies on the window.go / window.runtime globals.

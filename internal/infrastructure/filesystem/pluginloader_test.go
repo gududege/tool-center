@@ -11,14 +11,14 @@ import (
 func TestLoader_Load_ValidPlugin(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建插件目录
+	// Create the plugin directory
 	pluginDir := filepath.Join(dir, "test-plugin")
 	mkDir(t, pluginDir)
 
-	// 创建一个假的 exe
+	// Create a fake exe
 	touchFile(t, filepath.Join(pluginDir, "tool.exe"))
 
-	// 写入 plugin.json
+	// Write plugin.json
 	writeJSON(t, filepath.Join(pluginDir, "plugin.json"), map[string]any{
 		"schemaVersion": "1.0",
 		"id":            "test-plugin",
@@ -72,7 +72,7 @@ func TestLoader_Load_WithSchema(t *testing.T) {
 	mkDir(t, pluginDir)
 	touchFile(t, filepath.Join(pluginDir, "tool.exe"))
 
-	// 写入 schema.json
+	// Write schema.json
 	writeJSON(t, filepath.Join(pluginDir, "schema.json"), map[string]any{
 		"type":       "object",
 		"properties": map[string]any{
@@ -80,12 +80,12 @@ func TestLoader_Load_WithSchema(t *testing.T) {
 		},
 	})
 
-	// 写入 uischema.json
+	// Write uischema.json
 	writeJSON(t, filepath.Join(pluginDir, "uischema.json"), map[string]any{
 		"name": map[string]any{"ui:autofocus": true},
 	})
 
-	// 写入 plugin.json
+	// Write plugin.json
 	writeJSON(t, filepath.Join(pluginDir, "plugin.json"), map[string]any{
 		"schemaVersion": "1.0",
 		"id":            "schema-plugin",
@@ -115,7 +115,7 @@ func TestLoader_Load_WithSchema(t *testing.T) {
 		t.Fatal("expected Schema to be loaded")
 	}
 
-	// RawMessage 透传原始字节，解析后 type 应为 object
+	// RawMessage passes through the original bytes; after parsing, type should be object
 	var schema map[string]any
 	if err := json.Unmarshal(p.Form.Schema, &schema); err != nil {
 		t.Fatalf("schema is not valid JSON: %v", err)
@@ -124,9 +124,10 @@ func TestLoader_Load_WithSchema(t *testing.T) {
 		t.Errorf("schema type = %v, want 'object'", schema["type"])
 	}
 
-	// 关键：透传 RawMessage 后，序列化 DTO 时 properties 的字段顺序必须与源文件一致，
-	// 而不是按字母序重排（map[string]any + json.Marshal 会字母序，导致前端表单字段顺序错乱）。
-	// 用 json.Decoder 的 Token 流直接从原始字节里提取 properties 下的字段顺序（不经 map）。
+	// Key point: after passing through RawMessage, the field order of properties when the DTO is serialized
+	// must match the source file, not be reordered alphabetically (map[string]any + json.Marshal sorts
+	// alphabetically, which scrambles frontend form field order).
+	// Extract the field order under properties directly from the raw bytes using a json.Decoder token stream (no map).
 	if order := propertyOrder(string(p.Form.Schema)); order == nil {
 		t.Fatal("could not parse property order from schema bytes")
 	} else {
@@ -141,8 +142,8 @@ func TestLoader_Load_WithSchema(t *testing.T) {
 	}
 }
 
-// propertyOrder 从 schema JSON 字节里按出现顺序提取 properties 下的字段名，
-// 不经过 map（避免字母序），用于验证 RawMessage 透传保留了文件定义顺序。
+// propertyOrder extracts the field names under properties from the schema JSON bytes in order of appearance,
+// without going through a map (avoiding alphabetical order); used to verify RawMessage preserves file-defined order.
 func propertyOrder(schemaJSON string) []string {
 	dec := json.NewDecoder(strings.NewReader(schemaJSON))
 	tok, err := dec.Token()
@@ -162,7 +163,7 @@ func propertyOrder(schemaJSON string) []string {
 		}
 		keyStr, _ := key.(string)
 		if keyStr == "properties" {
-			// 进入 properties 对象
+			// Enter the properties object
 			t, err := dec.Token()
 			if err != nil {
 				return nil
@@ -182,14 +183,14 @@ func propertyOrder(schemaJSON string) []string {
 				}
 				ns, _ := name.(string)
 				order = append(order, ns)
-				// 跳过该字段的值
+				// Skip the value of this field
 				var v any
 				if err := dec.Decode(&v); err != nil {
 					return nil
 				}
 			}
 		}
-		// 跳过非 properties 字段的值
+		// Skip values of fields other than properties
 		var v any
 		if err := dec.Decode(&v); err != nil {
 			return nil
@@ -276,7 +277,7 @@ func TestLoader_Load_WithParameters(t *testing.T) {
 
 func TestLoader_Load_MissingPluginJSON(t *testing.T) {
 	loader := NewLoader()
-	// 空目录
+	// Empty directory
 	dir := t.TempDir()
 	plugins, err := loader.Load(dir)
 	if err != nil {
@@ -293,7 +294,7 @@ func TestLoader_Load_InvalidPluginJSON(t *testing.T) {
 	mkDir(t, pluginDir)
 	touchFile(t, filepath.Join(pluginDir, "tool.exe"))
 
-	// 写入无效 JSON
+	// Write invalid JSON
 	if err := os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte("not json"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +315,7 @@ func TestLoader_Load_MissingRequiredFields(t *testing.T) {
 	mkDir(t, pluginDir)
 	touchFile(t, filepath.Join(pluginDir, "tool.exe"))
 
-	// 缺少 id
+	// Missing id
 	writeJSON(t, filepath.Join(pluginDir, "plugin.json"), map[string]any{
 		"schemaVersion": "1.0",
 		"name":          "No ID",
@@ -335,7 +336,7 @@ func TestLoader_Load_MissingRequiredFields(t *testing.T) {
 func TestLoader_Load_MultiplePlugins(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建两个插件
+	// Create two plugins
 	for _, id := range []string{"plugin-a", "plugin-b"} {
 		pDir := filepath.Join(dir, id)
 		mkDir(t, pDir)
@@ -362,7 +363,7 @@ func TestLoader_Load_MultiplePlugins(t *testing.T) {
 func TestLoader_Load_SkipNonDirectories(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建一个文件而不是目录
+	// Create a file instead of a directory
 	touchFile(t, filepath.Join(dir, "file.txt"))
 
 	pluginDir := filepath.Join(dir, "valid-plugin")

@@ -17,9 +17,9 @@ import type {
 } from '../types'
 
 /**
- * 全局 Wails 事件监听器
+ * Global Wails event listener
  *
- * 在 App 根组件挂载，监听所有后端事件并分发到对应 Store。
+ * Mounted in the App root component; listens to all backend events and dispatches them to the corresponding stores.
  */
 export function useTaskEvents() {
   const { addTask, updateTask, removeTask } = useTaskStore()

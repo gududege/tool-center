@@ -2,7 +2,7 @@ package process
 
 import "time"
 
-// ProcessInstance CLI进程实例
+// ProcessInstance is a CLI process instance
 type ProcessInstance struct {
 	ID               string
 	TaskID           string

@@ -1,6 +1,6 @@
 package task
 
-// Repository 任务仓储接口
+// Repository is the task repository interface
 type Repository interface {
 	Get(id string) (*Task, error)
 	List() ([]*Task, error)

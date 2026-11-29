@@ -1,9 +1,9 @@
 package bootstrap
 
 import (
-	"context"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cli-tool-center/tool-center/internal/adapter/wails"
@@ -16,10 +16,16 @@ import (
 	infraSettings "github.com/cli-tool-center/tool-center/internal/infrastructure/persistence/settings"
 	processInfra "github.com/cli-tool-center/tool-center/internal/infrastructure/process"
 	"github.com/cli-tool-center/tool-center/internal/infrastructure/repositories"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// App 应用容器，持有所有依赖
+// WindowSizer abstracts window size reading (implemented by wails v3's application.Window,
+// making it easy to substitute a fake implementation in tests).
+type WindowSizer interface {
+	Size() (width int, height int)
+	IsMaximised() bool
+}
+
+// App is the application container holding all dependencies
 type App struct {
 	// Settings
 	Settings     *settings.Settings
@@ -27,8 +33,9 @@ type App struct {
 	SettingsSvc  *appSettings.Service
 	SettingsApi  *wails.SettingsApi
 
-	// Window size watcher
-	WindowSizeStop   chan struct{}
+	// Window size persistence (event-driven, debounced)
+	sizeMu           sync.Mutex
+	sizeSaveTimer    *time.Timer
 	LastWindowWidth  int
 	LastWindowHeight int
 
@@ -52,9 +59,12 @@ type App struct {
 
 	// System
 	SystemApi *wails.SystemApi
+
+	// Font (data source for the font dropdown on the settings page)
+	FontApi *wails.FontApi
 }
 
-// Initialize 初始化所有依赖
+// Initialize initializes all dependencies
 func Initialize() (*App, error) {
 	// compile-time interface compliance check
 	var _ appSettings.SettingsRepository = (*infraSettings.Repository)(nil)
@@ -92,6 +102,9 @@ func Initialize() (*App, error) {
 	pluginApi := wails.NewPluginApi(pluginSvc)
 	taskApi := wails.NewTaskApi(taskSvc)
 	systemApi := wails.NewSystemApi()
+	fontApi := wails.NewFontApi()
+	// Font enumeration reads hundreds of font files; warm it up in the background to avoid a stall on first opening the settings page.
+	go fontApi.ListFonts()
 
 	// 7. Event Bridge
 	eventBridge := wails.NewEventBridge(eventBus)
@@ -119,46 +132,58 @@ func Initialize() (*App, error) {
 		ProcessRunner:    processRunner,
 		ParameterBuilder: paramBuilder,
 		SystemApi:        systemApi,
+		FontApi:          fontApi,
 	}, nil
 }
 
-// StartWindowSizeWatcher starts a goroutine that polls the exact window size
-// every 2 seconds and persists it to settings. It skips maximized windows so
-// the next launch does not open in a maximized state.
-func (a *App) StartWindowSizeWatcher(ctx context.Context) {
-	a.WindowSizeStop = make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(2 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				a.saveWindowSize(ctx)
-			case <-a.WindowSizeStop:
-				return
-			}
-		}
-	}()
+// sizeSaveDebounce is the window size debounce interval: no disk write during continuous drag-resizing; write once after it stops
+const sizeSaveDebounce = 500 * time.Millisecond
+
+// minSaveableWindowSize: windows smaller than this are treated as transient sizes during
+// creation/hiding and are not persisted (to prevent intermediate states like 160x28 from being
+// written to settings and restoring a tiny window on the next launch)
+const minSaveableWindowWidth = 400
+const minSaveableWindowHeight = 300
+
+// ScheduleWindowSizeSave persists the window size with debouncing.
+// Called from window resize/move event hooks (replacing the old 2-second polling goroutine,
+// eliminating a resident periodic wakeup).
+// Maximised windows are skipped, to avoid opening maximised on the next launch.
+func (a *App) ScheduleWindowSizeSave(win WindowSizer) {
+	a.sizeMu.Lock()
+	defer a.sizeMu.Unlock()
+	if a.sizeSaveTimer != nil {
+		a.sizeSaveTimer.Stop()
+	}
+	a.sizeSaveTimer = time.AfterFunc(sizeSaveDebounce, func() {
+		a.saveWindowSize(win)
+	})
 }
 
-// StopWindowSizeWatcher stops the polling goroutine and saves the final size.
-func (a *App) StopWindowSizeWatcher(ctx context.Context) {
-	if a.WindowSizeStop != nil {
-		close(a.WindowSizeStop)
-		a.WindowSizeStop = nil
+// SaveWindowSizeNow saves the window size immediately (cancelling any pending debounce timer), for persisting before exit.
+func (a *App) SaveWindowSizeNow(win WindowSizer) {
+	a.sizeMu.Lock()
+	if a.sizeSaveTimer != nil {
+		a.sizeSaveTimer.Stop()
+		a.sizeSaveTimer = nil
 	}
-	a.saveWindowSize(ctx)
+	a.sizeMu.Unlock()
+	a.saveWindowSize(win)
 }
 
-func (a *App) saveWindowSize(ctx context.Context) {
-	w, h := wailsRuntime.WindowGetSize(ctx)
-	if w <= 0 || h <= 0 {
+func (a *App) saveWindowSize(win WindowSizer) {
+	w, h := win.Size()
+	if w < minSaveableWindowWidth || h < minSaveableWindowHeight {
 		return
 	}
-	if wailsRuntime.WindowIsMaximised(ctx) {
+	if win.IsMaximised() {
 		return
 	}
-	if w == a.LastWindowWidth && h == a.LastWindowHeight {
+
+	a.sizeMu.Lock()
+	unchanged := w == a.LastWindowWidth && h == a.LastWindowHeight
+	a.sizeMu.Unlock()
+	if unchanged {
 		return
 	}
 
@@ -175,7 +200,9 @@ func (a *App) saveWindowSize(ctx context.Context) {
 		return
 	}
 
+	a.sizeMu.Lock()
 	a.LastWindowWidth = w
 	a.LastWindowHeight = h
+	a.sizeMu.Unlock()
 	slog.Debug("window size saved", "width", w, "height", h)
 }

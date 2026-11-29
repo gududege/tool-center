@@ -1,6 +1,6 @@
 // ============================================================
 // CLI Tool Center — TypeScript Types
-// 匹配 Go 后端 DTO (internal/adapter/wails/types.go)
+// Matches the Go backend DTO (internal/adapter/wails/types.go)
 // ============================================================
 
 // --- Plugin ---
@@ -102,7 +102,11 @@ export interface OutputEventDto {
 
 export interface SettingsDto {
   theme: string
-  formTheme?: string
+  accentColor?: string
+  fontFamily?: string
+  monoFontFamily?: string
+  fontSize?: number
+  fontWeight?: number
   pluginDirectory: string
   language?: string
   sidebarCollapsed: boolean
@@ -120,6 +124,17 @@ export interface SystemInfoDto {
   buildTime: string
   goVersion: string
   os: string
+}
+
+export interface AppInfoDto {
+  version: string
+  repository: string
+}
+
+/** Installed system fonts (font dropdown on the settings page) */
+export interface FontInfoDto {
+  family: string
+  monospace: boolean
 }
 
 // --- API Request/Response ---

@@ -10,14 +10,14 @@ import (
 	domainSettings "github.com/cli-tool-center/tool-center/internal/domain/settings"
 )
 
-// Repository 基于文件的配置仓储实现
+// Repository is a file-based settings repository implementation
 type Repository struct {
 	mu       sync.RWMutex
 	filePath string
 	settings *domainSettings.Settings
 }
 
-// NewRepository 创建配置仓储
+// NewRepository creates a settings repository
 func NewRepository(filePath string) *Repository {
 	return &Repository{
 		filePath: filePath,
@@ -25,7 +25,7 @@ func NewRepository(filePath string) *Repository {
 	}
 }
 
-// Load 从文件加载配置
+// Load loads the settings from a file
 func (r *Repository) Load() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -38,15 +38,25 @@ func (r *Repository) Load() error {
 		return fmt.Errorf("read settings file: %w", err)
 	}
 
-	var s domainSettings.Settings
+	// Start from defaults and then unmarshal: new fields missing from older settings.json
+	// (accent color, fonts, etc.) automatically get default values instead of zero values.
+	defaults := domainSettings.DefaultSettings()
+	s := *defaults
 	if err := json.Unmarshal(data, &s); err != nil {
 		return fmt.Errorf("parse settings: %w", err)
+	}
+	// An explicit null in JSON sets the map to nil; fall back to the default runner configuration here.
+	if s.RunnerPaths == nil {
+		s.RunnerPaths = defaults.RunnerPaths
+	}
+	if s.RunnerOptions == nil {
+		s.RunnerOptions = defaults.RunnerOptions
 	}
 	r.settings = &s
 	return nil
 }
 
-// Get 获取当前配置（返回副本）
+// Get returns the current settings (as a copy)
 func (r *Repository) Get() (*domainSettings.Settings, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -55,7 +65,7 @@ func (r *Repository) Get() (*domainSettings.Settings, error) {
 	return &s, nil
 }
 
-// Save 保存配置
+// Save saves the settings
 func (r *Repository) Save(s *domainSettings.Settings) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

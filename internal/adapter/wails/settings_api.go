@@ -5,17 +5,17 @@ import (
 	domainSettings "github.com/cli-tool-center/tool-center/internal/domain/settings"
 )
 
-// SettingsApi 配置相关 API
+// SettingsApi provides settings-related APIs
 type SettingsApi struct {
 	service *settings.Service
 }
 
-// NewSettingsApi 创建配置 API
+// NewSettingsApi creates the settings API
 func NewSettingsApi(service *settings.Service) *SettingsApi {
 	return &SettingsApi{service: service}
 }
 
-// GetSettings 获取配置
+// GetSettings returns the settings
 func (a *SettingsApi) GetSettings() (*SettingsDto, error) {
 	s, err := a.service.GetSettings()
 	if err != nil {
@@ -23,7 +23,11 @@ func (a *SettingsApi) GetSettings() (*SettingsDto, error) {
 	}
 	return &SettingsDto{
 		Theme:            s.Theme,
-		FormTheme:        s.FormTheme,
+		AccentColor:      s.AccentColor,
+		FontFamily:       s.FontFamily,
+		MonoFontFamily:   s.MonoFontFamily,
+		FontSize:         s.FontSize,
+		FontWeight:       s.FontWeight,
 		PluginDirectory:  s.PluginDirectory,
 		Language:         s.Language,
 		SidebarCollapsed: s.SidebarCollapsed,
@@ -35,7 +39,7 @@ func (a *SettingsApi) GetSettings() (*SettingsDto, error) {
 	}, nil
 }
 
-// SaveSettings 保存配置
+// SaveSettings saves the settings
 func (a *SettingsApi) SaveSettings(dto SettingsDto) error {
 	current, err := a.service.GetSettings()
 	if err != nil {
@@ -43,7 +47,11 @@ func (a *SettingsApi) SaveSettings(dto SettingsDto) error {
 	}
 	s := &domainSettings.Settings{
 		Theme:             dto.Theme,
-		FormTheme:         dto.FormTheme,
+		AccentColor:       dto.AccentColor,
+		FontFamily:        dto.FontFamily,
+		MonoFontFamily:    dto.MonoFontFamily,
+		FontSize:          dto.FontSize,
+		FontWeight:        dto.FontWeight,
 		PluginDirectory:   dto.PluginDirectory,
 		MaxOutputLines:    current.MaxOutputLines,
 		MaxTaskHistory:    current.MaxTaskHistory,
@@ -55,11 +63,35 @@ func (a *SettingsApi) SaveSettings(dto SettingsDto) error {
 		BottomTab:         dto.BottomTab,
 		RunnerPaths:       dto.RunnerPaths,
 		RunnerOptions:     dto.RunnerOptions,
-		// WindowWidth/WindowHeight 不在 DTO 里（仅退出时由 main.go OnShutdown
-		// 经 SettingsSvc.SaveSettings 直存）。前端走本方法保存时必须回填 current
-		// 的窗口尺寸，否则会把 OnShutdown 存好的值清零，导致下次启动回退默认尺寸。
+		// WindowWidth/WindowHeight are not part of the DTO (they are only stored directly
+		// by main.go OnShutdown via SettingsSvc.SaveSettings). When the frontend saves through
+		// this method it must carry over the current window size; otherwise values saved by
+		// OnShutdown would be zeroed, causing the next launch to fall back to the default size.
 		WindowWidth:  current.WindowWidth,
 		WindowHeight: current.WindowHeight,
+	}
+	// Appearance fields that may be omitted from the DTO: fall back to current when omitted,
+	// so older frontend calls do not zero out new fields.
+	if s.AccentColor == "" {
+		s.AccentColor = current.AccentColor
+	}
+	if s.FontFamily == "" {
+		s.FontFamily = current.FontFamily
+	}
+	if s.MonoFontFamily == "" {
+		s.MonoFontFamily = current.MonoFontFamily
+	}
+	if s.FontSize == 0 {
+		s.FontSize = current.FontSize
+	}
+	if s.FontWeight == 0 {
+		s.FontWeight = current.FontWeight
+	}
+	if s.Theme == "" {
+		s.Theme = current.Theme
+	}
+	if s.Language == "" {
+		s.Language = current.Language
 	}
 	if s.RunnerPaths == nil {
 		s.RunnerPaths = current.RunnerPaths

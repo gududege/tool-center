@@ -1,6 +1,6 @@
 package process
 
-// StartRequest 启动进程请求
+// StartRequest is a request to start a process
 type StartRequest struct {
 	Target           string
 	Runner           string

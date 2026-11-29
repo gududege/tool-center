@@ -1,35 +1,35 @@
 package wails
 
 import (
-	"context"
 	"log/slog"
 	"time"
 
 	"github.com/cli-tool-center/tool-center/internal/domain/events"
 	domainOutput "github.com/cli-tool-center/tool-center/internal/domain/output"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// EventBridge 将领域事件桥接到前端 Wails 事件
+// EventBridge bridges domain events to Wails events for the frontend
 type EventBridge struct {
-	ctx      context.Context
+	app      *application.App
 	eventBus events.Bus
 	cancels  []func()
 }
 
-// NewEventBridge 创建事件桥接器
+// NewEventBridge creates an event bridge
 func NewEventBridge(eventBus events.Bus) *EventBridge {
 	return &EventBridge{
 		eventBus: eventBus,
 	}
 }
 
-// SetContext 设置 Wails runtime context（在 OnStartup 中调用）
-func (b *EventBridge) SetContext(ctx context.Context) {
-	b.ctx = ctx
+// SetApp injects the Wails application instance (call after application.New).
+// Events are forwarded to the frontend via app.Event.Emit.
+func (b *EventBridge) SetApp(app *application.App) {
+	b.app = app
 }
 
-// Start 开始监听领域事件并转发到前端
+// Start begins listening for domain events and forwards them to the frontend
 func (b *EventBridge) Start() {
 	b.subscribe("plugin.reloaded", "plugins:reloaded", b.toPluginReloaded)
 	b.subscribe("task.created", "task:created", b.toTaskCreated)
@@ -42,7 +42,7 @@ func (b *EventBridge) Start() {
 	b.subscribe("output.received", "output:append", b.toOutputAppend)
 }
 
-// Stop 停止事件监听
+// Stop stops event listening
 func (b *EventBridge) Stop() {
 	for _, cancel := range b.cancels {
 		cancel()
@@ -51,14 +51,14 @@ func (b *EventBridge) Stop() {
 
 func (b *EventBridge) subscribe(domainTopic, frontendTopic string, mapper func(events.DomainEvent) any) {
 	cancel := b.eventBus.Subscribe(domainTopic, func(event events.DomainEvent) {
-		if b.ctx == nil {
+		if b.app == nil {
 			return
 		}
 		payload := mapper(event)
 		if payload == nil {
 			return
 		}
-		runtime.EventsEmit(b.ctx, frontendTopic, payload)
+		b.app.Event.Emit(frontendTopic, payload)
 	})
 	b.cancels = append(b.cancels, cancel)
 }
@@ -137,7 +137,7 @@ func (b *EventBridge) toOutputAppend(e events.DomainEvent) any {
 	if !ok {
 		return nil
 	}
-	// 尝试从事件中提取 OutputEvent
+	// Try to extract OutputEvent from the event
 	if outputEvent, ok2 := event.Event.(domainOutput.OutputEvent); ok2 {
 		return OutputEventDto{
 			TaskID:    outputEvent.TaskID,

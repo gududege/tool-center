@@ -7,20 +7,20 @@ import (
 	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
 )
 
-// MemoryPluginRepository 基于内存的插件仓储实现
+// MemoryPluginRepository is an in-memory plugin repository implementation
 type MemoryPluginRepository struct {
 	mu      sync.RWMutex
 	plugins map[string]*plugin.Plugin
 }
 
-// NewMemoryPluginRepository 创建内存插件仓储
+// NewMemoryPluginRepository creates an in-memory plugin repository
 func NewMemoryPluginRepository() *MemoryPluginRepository {
 	return &MemoryPluginRepository{
 		plugins: make(map[string]*plugin.Plugin),
 	}
 }
 
-// Get 根据ID获取插件
+// Get returns a plugin by ID
 func (r *MemoryPluginRepository) Get(id string) (*plugin.Plugin, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -32,7 +32,7 @@ func (r *MemoryPluginRepository) Get(id string) (*plugin.Plugin, error) {
 	return p, nil
 }
 
-// List 获取所有插件
+// List returns all plugins
 func (r *MemoryPluginRepository) List() ([]*plugin.Plugin, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -44,7 +44,7 @@ func (r *MemoryPluginRepository) List() ([]*plugin.Plugin, error) {
 	return result, nil
 }
 
-// Save 保存插件
+// Save saves a plugin
 func (r *MemoryPluginRepository) Save(p *plugin.Plugin) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -53,7 +53,7 @@ func (r *MemoryPluginRepository) Save(p *plugin.Plugin) error {
 	return nil
 }
 
-// Delete 删除插件
+// Delete deletes a plugin
 func (r *MemoryPluginRepository) Delete(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

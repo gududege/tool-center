@@ -4,6 +4,7 @@ import { withTheme } from '@rjsf/core'
 import { Theme as ShadcnTheme, Templates as ShadcnTemplates } from '@rjsf/shadcn'
 import validator from '../../lib/rjsfValidator'
 import { getShadcnDefaultSubThemeCss, appColorOverrideCss } from '../../vendor/rjsfShadcnThemes'
+import { TranslationContext, useT } from '../../contexts/TranslationContext'
 
 const DefaultObjectFieldTemplate = ShadcnTemplates.ObjectFieldTemplate!
 
@@ -40,9 +41,13 @@ export function BorderedObjectFieldTemplate(props: any) {
             key={idx}
             className="rounded-lg border border-border bg-card p-4"
           >
-            <h3 className="mb-3 text-sm font-medium text-foreground">
-              {group.label}
-            </h3>
+            {/* Only the utility classes used by @rjsf/shadcn exist inside the shadow, and mb-3 is not among them,
+                so use inline margins; groups with an empty label render only the card, no heading (single-field tabs like Plugins) */}
+            {group.label ? (
+              <h3 className="text-sm font-medium text-foreground" style={{ marginBottom: 12 }}>
+                {group.label}
+              </h3>
+            ) : null}
             <div className="flex flex-col gap-4">
               {group.fields.map((fieldName) => {
                 const element = properties.find((p: any) => p.name === fieldName)
@@ -129,6 +134,15 @@ export function ShadowFormHost(props: ShadowFormHostProps) {
   const rootRef = useRef<Root | null>(null)
   const innerRef = useRef<HTMLDivElement | null>(null)
 
+  // The Shadow root is a separate React tree; the main document's Context does not automatically
+  // cross into it, so take the translations from the main tree and pass them down explicitly (custom picker widgets use useT).
+  const translation = useT()
+  const renderInShadow = (
+    <TranslationContext.Provider value={translation}>
+      <ShadowFormContent {...props} />
+    </TranslationContext.Provider>
+  )
+
   useLayoutEffect(() => {
     if (!hostRef.current || shadowRef.current) return
     const existing = hostRef.current.shadowRoot
@@ -156,7 +170,7 @@ export function ShadowFormHost(props: ShadowFormHostProps) {
     innerRef.current = inner
 
     rootRef.current = createRoot(inner)
-    rootRef.current.render(<ShadowFormContent {...props} />)
+    rootRef.current.render(renderInShadow)
 
     return () => {
       rootRef.current?.unmount()
@@ -178,10 +192,12 @@ export function ShadowFormHost(props: ShadowFormHostProps) {
     }
   }, [props.isDark])
 
-  // Re-render on all prop changes
+  // Re-render on all prop changes (a translation change means a language switch, which also needs a re-render)
   useEffect(() => {
-    rootRef.current?.render(<ShadowFormContent {...props} />)
-  }, [props.schema, props.uiSchema, props.formData, props.onChange, props.onSubmit, props.widgets, props.templates])
+    rootRef.current?.render(renderInShadow)
+    // renderInShadow is a new element on every render, so the deps only list the raw values that drive it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.schema, props.uiSchema, props.formData, props.onChange, props.onSubmit, props.widgets, props.templates, translation])
 
   return <div ref={hostRef} className="h-full w-full" />
 }

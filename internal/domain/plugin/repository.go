@@ -1,6 +1,6 @@
 package plugin
 
-// PluginRepository 插件仓储接口
+// PluginRepository is the plugin repository interface
 type PluginRepository interface {
 	Get(id string) (*Plugin, error)
 	List() ([]*Plugin, error)

@@ -1,6 +1,6 @@
 package plugin
 
-// ExecutionDefinition 插件执行定义
+// ExecutionDefinition is the plugin execution definition
 type ExecutionDefinition struct {
 	Target           string
 	Runner           string

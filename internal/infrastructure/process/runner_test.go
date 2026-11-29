@@ -37,7 +37,7 @@ func TestRunner_StartAndWait(t *testing.T) {
 		t.Errorf("expected exit code 0, got %d", exitCode)
 	}
 
-	// 给输出处理一点时间
+	// Give output processing a little time
 	time.Sleep(100 * time.Millisecond)
 
 	if len(output) == 0 {
@@ -70,20 +70,20 @@ func TestRunner_Stop(t *testing.T) {
 		t.Fatalf("Start failed: %v", err)
 	}
 
-	// 在 goroutine 中等待，因为我们将会取消
+	// Wait in a goroutine because we are going to cancel
 	go func() {
 		runner.Wait("test-stop")
 		done <- true
 	}()
 
-	// 取消进程
+	// Cancel the process
 	if err := runner.Stop("test-stop"); err != nil {
 		t.Fatalf("Stop failed: %v", err)
 	}
 
 	select {
 	case <-done:
-		// 成功停止
+		// Stopped successfully
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for process to stop")
 	}
@@ -139,7 +139,7 @@ func TestRunner_ExitCode(t *testing.T) {
 
 	runner := NewRunner(nil, nil)
 
-	// 执行一个会失败的命令
+	// Run a command that will fail
 	err := runner.Start("test-fail", domainProcess.StartRequest{
 		Target:   "cmd.exe",
 		Runner:   "binary",
@@ -189,7 +189,7 @@ func TestRunner_MultipleProcesses(t *testing.T) {
 		outputs[taskID] = append(outputs[taskID], line)
 	})
 
-	// 启动多个进程
+	// Start multiple processes
 	runner.Start("p1", domainProcess.StartRequest{
 		Target:   "cmd.exe",
 		Runner:   "binary",

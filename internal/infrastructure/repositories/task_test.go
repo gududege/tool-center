@@ -75,7 +75,7 @@ func TestMemoryTaskRepository_Update(t *testing.T) {
 
 	repo.Save(&task.Task{ID: "t1", PluginID: "p1", Status: task.Created})
 
-	// 更新
+	// Update
 	repo.Save(&task.Task{ID: "t1", PluginID: "p1", Status: task.Running})
 
 	got, _ := repo.Get("t1")

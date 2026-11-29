@@ -1,0 +1,91 @@
+name: Auto Tag
+
+# Same trigger conditions and version source as Auto Release (info.version in build/config.yml),
+# but the check target is a Git tag: create and push `v<version>` if it does not exist, otherwise skip the remaining jobs.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - build/config.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-tag-version
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check tag for version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      exists: ${{ steps.tag.outputs.exists }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read version from build/config.yml
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(bash .github/scripts/read-version.sh)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected version: $VERSION"
+
+      - name: Check GitHub tag
+        id: tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+
+          if git ls-remote --tags --refs origin "refs/tags/$TAG" | grep -q .; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Tag $TAG already exists — skipping."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Tag $TAG is missing — it will be created."
+          fi
+
+  tag:
+    name: Create tag
+    needs: check
+    if: needs.check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create and push tag
+        shell: bash
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "Tag $TAG already exists locally — nothing to do."
+            exit 0
+          fi
+
+          git tag "$TAG"
+
+          # When running concurrently with Auto Release, the release creation may also produce a tag with the same name;
+          # after a failed push, check once more whether the remote tag exists — if so, treat it as success.
+          if git push origin "refs/tags/$TAG"; then
+            echo "Created tag $TAG."
+          elif git ls-remote --tags --refs origin "refs/tags/$TAG" | grep -q .; then
+            echo "Tag $TAG was created concurrently — OK."
+          else
+            echo "::error::Failed to create tag $TAG"
+            exit 1
+          fi

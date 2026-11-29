@@ -9,6 +9,7 @@ import { useTheme } from './hooks/useTheme'
 import { useWailsEvent } from './hooks/useWailsEvent'
 import { useSettingsStore } from './stores/settingsStore'
 import { useT } from './contexts/TranslationContext'
+import { applyAppearance } from './lib/appearance'
 
 export default function App() {
   useTheme()
@@ -22,15 +23,22 @@ export default function App() {
   const [bottomTab, setBottomTab] = useState<'tasks' | 'output'>('tasks')
   const [outputTaskId, setOutputTaskId] = useState<string | null>(null)
 
-  // 确保读取 settings 仅初始化一次布局，后续主题等变更不重置用户焦点
+  // Ensure settings are read to initialize the layout only once; later theme changes don't reset user focus
   const layoutInit = useRef(false)
 
-  // 初始化: 加载设置
+  // Init: load settings
   useEffect(() => {
     fetchSettings()
   }, [])
 
-  // 设置加载后初始化布局状态（仅首次加载时生效）
+  // Appearance (accent color/font/font size/font weight) follows the saved settings;
+  // the live preview in the settings dialog calls applyAppearance directly and bypasses this effect.
+  useEffect(() => {
+    if (!settings) return
+    applyAppearance(settings)
+  }, [settings?.accentColor, settings?.fontFamily, settings?.monoFontFamily, settings?.fontSize, settings?.fontWeight])
+
+  // Initialize layout state after settings load (only on first load)
   useEffect(() => {
     if (!settings || layoutInit.current) return
     layoutInit.current = true
@@ -41,34 +49,34 @@ export default function App() {
     }
   }, [settings])
 
-  // 语言切换时同步到后端设置
+  // Sync language changes to backend settings
   useEffect(() => {
     if (!settings || lang === settings.language) return
     setLanguage(lang)
   }, [lang])
 
-  // 注册全局事件监听
+  // Register global event listeners
   useTaskEvents()
 
-  // 有新任务时自动切到 task tab
+  // Auto switch to the task tab when a new task arrives
   useWailsEvent('task:created', () => {
     setBottomTab('tasks')
   })
 
-  // 侧边栏切换 → 保存
+  // Sidebar toggle → save
   const handleToggleSidebar = () => {
     const next = !sidebarCollapsed
     setSidebarCollapsed(next)
     updateLayout({ sidebarCollapsed: next })
   }
 
-  // 标签切换 → 保存
+  // Tab change → save
   const handleBottomTabChange = (tab: 'tasks' | 'output') => {
     setBottomTab(tab)
     updateLayout({ bottomTab: tab })
   }
 
-  // 面板大小变化 → 300ms 防抖保存（拖拽中不触发重渲染影响面板内部状态）
+  // Panel resize → save with 300ms debounce (no re-render during drag that could affect panel internal state)
   const sidebarTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const bottomTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -87,20 +95,20 @@ export default function App() {
     }, 300)
   }, [updateLayout])
 
-  // 点击任务时切换到 output tab 并显示其输出
+  // Switch to the output tab and show its output when a task is clicked
   const handleTaskClick = (taskId: string) => {
     setOutputTaskId(taskId)
     setBottomTab('output')
   }
 
-  // 底部面板内容
+  // Bottom panel content
   const bottomContent =
     bottomTab === 'tasks' ? (
       <TaskPanel onTaskClick={handleTaskClick} />
     ) : outputTaskId ? (
       <OutputViewer key={outputTaskId} taskId={outputTaskId} />
     ) : (
-      <div className="flex h-full items-center justify-center text-xs text-neutral-400">
+      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
         {t('panel.select_task')}
       </div>
     )
@@ -108,7 +116,7 @@ export default function App() {
   const sidebarSize = settings?.sidebarSize ?? 18
   const bottomPanelSize = settings?.bottomPanelSize ?? 35
 
-  // 等待设置加载后再渲染布局，确保面板尺寸正确恢复
+  // Wait for settings to load before rendering the layout so panel sizes restore correctly
   if (!settings) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background text-sm text-muted-foreground">

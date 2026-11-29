@@ -15,17 +15,17 @@ import (
 
 //go:generate mockgen -source=service.go -destination=mock_service_test.go -package=plugin
 
-// PluginLoader 插件加载器接口
+// PluginLoader is the plugin loader interface
 type PluginLoader interface {
 	Load(dir string) ([]*plugin.Plugin, error)
 }
 
-// ParameterBuilder 参数构建器接口
+// ParameterBuilder is the parameter builder interface
 type ParameterBuilder interface {
 	Build(mappings []plugin.ParameterMapping, formData map[string]any) ([]string, error)
 }
 
-// Service 插件应用服务
+// Service is the plugin application service
 type Service struct {
 	repo     plugin.PluginRepository
 	loader   PluginLoader
@@ -33,7 +33,7 @@ type Service struct {
 	cfg      *settings.Settings
 }
 
-// NewService 创建插件服务
+// NewService creates the plugin service
 func NewService(repo plugin.PluginRepository, loader PluginLoader, eventBus events.Bus, cfg *settings.Settings) *Service {
 	return &Service{
 		repo:     repo,
@@ -43,7 +43,7 @@ func NewService(repo plugin.PluginRepository, loader PluginLoader, eventBus even
 	}
 }
 
-// LoadPlugins 扫描并加载所有插件
+// LoadPlugins scans and loads all plugins
 func (s *Service) LoadPlugins() error {
 	dir := s.cfg.PluginDirectory
 	plugins, err := s.loader.Load(dir)
@@ -64,9 +64,9 @@ func (s *Service) LoadPlugins() error {
 	return nil
 }
 
-// Reload 重新加载所有插件
+// Reload reloads all plugins
 func (s *Service) Reload() (int, error) {
-	// 清空已有插件
+	// Clear existing plugins
 	existing, err := s.repo.List()
 	if err == nil {
 		for _, p := range existing {
@@ -87,17 +87,17 @@ func (s *Service) Reload() (int, error) {
 	return len(all), nil
 }
 
-// Get 获取单个插件
+// Get returns a single plugin
 func (s *Service) Get(id string) (*plugin.Plugin, error) {
 	return s.repo.Get(id)
 }
 
-// List 获取所有插件列表
+// List returns the list of all plugins
 func (s *Service) List() ([]*plugin.Plugin, error) {
 	return s.repo.List()
 }
 
-// HistoryEntry 插件参数历史记录条目。
+// HistoryEntry is an entry in the plugin parameter history.
 type HistoryEntry struct {
 	Timestamp time.Time      `json:"timestamp"`
 	Label     string         `json:"label"`
@@ -107,7 +107,7 @@ type HistoryEntry struct {
 const historyFileName = "history.json"
 const maxHistoryEntries = 5
 
-// SaveHistory 把当前表单参数保存到插件目录的 history.json，最多保留 5 条。
+// SaveHistory saves the current form parameters to history.json in the plugin directory, keeping at most 5 entries.
 func (s *Service) SaveHistory(pluginID string, formData map[string]any) error {
 	p, err := s.repo.Get(pluginID)
 	if err != nil {
@@ -126,7 +126,7 @@ func (s *Service) SaveHistory(pluginID string, formData map[string]any) error {
 		FormData:  formData,
 	}
 
-	// prepend 新记录
+	// prepend the new entry
 	entries = append([]HistoryEntry{newEntry}, entries...)
 	if len(entries) > maxHistoryEntries {
 		entries = entries[:maxHistoryEntries]
@@ -135,7 +135,7 @@ func (s *Service) SaveHistory(pluginID string, formData map[string]any) error {
 	return s.writeHistory(p.Directory, entries)
 }
 
-// LoadHistory 读取插件目录的 history.json。
+// LoadHistory reads history.json from the plugin directory.
 func (s *Service) LoadHistory(pluginID string) ([]HistoryEntry, error) {
 	p, err := s.repo.Get(pluginID)
 	if err != nil {

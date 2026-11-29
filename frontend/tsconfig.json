@@ -16,7 +16,9 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@bindings/*": ["./bindings/github.com/cli-tool-center/tool-center/internal/adapter/wails/*"],
+      "@bindings-root/*": ["./bindings/github.com/cli-tool-center/tool-center/*"]
     },
     "baseUrl": "."
   },

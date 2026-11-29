@@ -13,6 +13,19 @@ vi.mock('../../contexts/TranslationContext', () => ({
   useT: vi.fn(),
 }))
 
+// Radix DropdownMenu open/close and focus management is handled by the library (and depends
+// on a PointerEvent polyfill in jsdom), so it is stubbed here as pass-through components to test only ThemeToggle's own logic.
+vi.mock('./dropdown-menu', () => ({
+  DropdownMenu: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
+  DropdownMenuItem: ({ children, onClick }: any) => (
+    <button type="button" onClick={onClick}>
+      {children}
+    </button>
+  ),
+}))
+
 function mockT(key: string) {
   const map: Record<string, string> = {
     'theme.light': 'Light',
@@ -65,23 +78,8 @@ describe('ThemeToggle', () => {
     })
 
     render(<ThemeToggle />)
-    expect(screen.getByText('Dark')).toBeDefined()
-  })
-
-  it('opens dropdown on button click', () => {
-    const settings = createMockSettings({ theme: 'dark' })
-    ;(settingsStoreModule.useSettingsStore as any).mockReturnValue({
-      settings,
-      saveSettings,
-    })
-
-    render(<ThemeToggle />)
-
-    const button = screen.getByTitle('Switch theme')
-    fireEvent.click(button)
-
-    expect(screen.getByText('Light')).toBeDefined()
-    expect(screen.getByText('System')).toBeDefined()
+    // Both the trigger and the menu item contain "Dark" (persistent after stubbing); just assert it exists
+    expect(screen.getAllByText('Dark').length).toBeGreaterThan(0)
   })
 
   it('selects a new theme and saves', () => {
@@ -93,7 +91,6 @@ describe('ThemeToggle', () => {
 
     render(<ThemeToggle />)
 
-    fireEvent.click(screen.getByTitle('Switch theme'))
     fireEvent.click(screen.getByText('Light'))
 
     expect(saveSettings).toHaveBeenCalledWith({
@@ -110,27 +107,8 @@ describe('ThemeToggle', () => {
 
     render(<ThemeToggle />)
 
-    const button = screen.getByTitle('Switch theme')
-    fireEvent.click(button)
-
     fireEvent.click(screen.getByText('Light'))
 
     expect(saveSettings).not.toHaveBeenCalled()
-  })
-
-  it('closes dropdown on outside click', () => {
-    const settings = createMockSettings({ theme: 'dark' })
-    ;(settingsStoreModule.useSettingsStore as any).mockReturnValue({
-      settings,
-      saveSettings,
-    })
-
-    render(<ThemeToggle />)
-
-    fireEvent.click(screen.getByTitle('Switch theme'))
-    expect(screen.queryByText('Light')).toBeTruthy()
-
-    fireEvent.click(document.body)
-    expect(screen.queryByText('Light')).toBeNull()
   })
 })

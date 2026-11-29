@@ -319,7 +319,7 @@ func TestService_CancelTask_AlreadyFinished(t *testing.T) {
 	taskID, _ := svc.RunPlugin("test-plugin", nil)
 	waitForTask(t, svc, taskID)
 
-	// 已完成的任务不能取消
+	// A completed task cannot be cancelled
 	err := svc.CancelTask(taskID)
 	if err == nil {
 		t.Error("expected error for already finished task")
@@ -436,7 +436,7 @@ func TestService_EventPublished(t *testing.T) {
 	taskID, _ := svc.RunPlugin("test-plugin", nil)
 	waitForTask(t, svc, taskID)
 
-	// 应该发出 task.created 事件
+	// A task.created event should be published
 	found := false
 	collector.mu.Lock()
 	for _, e := range collector.events {

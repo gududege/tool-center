@@ -8,17 +8,17 @@ import (
 	domainPlugin "github.com/cli-tool-center/tool-center/internal/domain/plugin"
 )
 
-// PluginApi 插件相关 API
+// PluginApi provides plugin-related APIs
 type PluginApi struct {
 	service *plugin.Service
 }
 
-// NewPluginApi 创建插件 API
+// NewPluginApi creates the plugin API
 func NewPluginApi(service *plugin.Service) *PluginApi {
 	return &PluginApi{service: service}
 }
 
-// GetPlugins 获取插件摘要列表
+// GetPlugins returns the list of plugin summaries
 func (a *PluginApi) GetPlugins() ([]PluginSummaryDto, error) {
 	plugins, err := a.service.List()
 	if err != nil {
@@ -32,7 +32,7 @@ func (a *PluginApi) GetPlugins() ([]PluginSummaryDto, error) {
 	return dtos, nil
 }
 
-// GetPlugin 获取完整插件定义
+// GetPlugin returns the full plugin definition
 func (a *PluginApi) GetPlugin(pluginID string) (*PluginDto, error) {
 	p, err := a.service.Get(pluginID)
 	if err != nil {
@@ -43,7 +43,7 @@ func (a *PluginApi) GetPlugin(pluginID string) (*PluginDto, error) {
 	return &dto, nil
 }
 
-// ReloadPlugins 重新加载所有插件
+// ReloadPlugins reloads all plugins
 func (a *PluginApi) ReloadPlugins() (*ReloadPluginsResponse, error) {
 	count, err := a.service.Reload()
 	if err != nil {
@@ -52,13 +52,13 @@ func (a *PluginApi) ReloadPlugins() (*ReloadPluginsResponse, error) {
 	return &ReloadPluginsResponse{Count: count}, nil
 }
 
-// ValidateFormData 验证表单数据
+// ValidateFormData validates form data
 func (a *PluginApi) ValidateFormData(pluginID string, data map[string]any) (*ValidationResultDto, error) {
-	// 此处可以进行简单的 JSON Schema 验证
+	// Simple JSON Schema validation could be performed here
 	return &ValidationResultDto{Valid: true}, nil
 }
 
-// SavePluginHistory 保存当前参数到插件目录的 history.json
+// SavePluginHistory saves the current parameters to history.json in the plugin directory
 func (a *PluginApi) SavePluginHistory(pluginID string, data map[string]any) error {
 	if err := a.service.SaveHistory(pluginID, data); err != nil {
 		return fmt.Errorf("save plugin history %s: %w", pluginID, err)
@@ -66,7 +66,7 @@ func (a *PluginApi) SavePluginHistory(pluginID string, data map[string]any) erro
 	return nil
 }
 
-// GetPluginHistory 获取插件参数历史列表
+// GetPluginHistory returns the plugin parameter history list
 func (a *PluginApi) GetPluginHistory(pluginID string) ([]PluginHistoryEntryDto, error) {
 	entries, err := a.service.LoadHistory(pluginID)
 	if err != nil {

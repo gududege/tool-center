@@ -1,25 +1,25 @@
 package events
 
-// DomainEvent 领域事件接口
+// DomainEvent is the domain event interface
 type DomainEvent interface {
 	Topic() string
 }
 
-// PluginLoaded 插件加载事件
+// PluginLoaded is the plugin-loaded event
 type PluginLoaded struct {
 	PluginID string
 }
 
 func (e PluginLoaded) Topic() string { return "plugin.loaded" }
 
-// PluginUnloaded 插件卸载事件
+// PluginUnloaded is the plugin-unloaded event
 type PluginUnloaded struct {
 	PluginID string
 }
 
 func (e PluginUnloaded) Topic() string { return "plugin.unloaded" }
 
-// PluginReloaded 插件重载事件
+// PluginReloaded is the plugin-reloaded event
 type PluginReloaded struct {
 	PluginID string
 }
@@ -28,7 +28,7 @@ func (e PluginReloaded) Topic() string { return "plugin.reloaded" }
 
 // --- Task Events ---
 
-// TaskCreated 任务创建事件
+// TaskCreated is the task-created event
 type TaskCreated struct {
 	TaskID   string
 	PluginID string
@@ -36,14 +36,14 @@ type TaskCreated struct {
 
 func (e TaskCreated) Topic() string { return "task.created" }
 
-// TaskStarted 任务开始事件
+// TaskStarted is the task-started event
 type TaskStarted struct {
 	TaskID string
 }
 
 func (e TaskStarted) Topic() string { return "task.started" }
 
-// TaskCompleted 任务完成事件
+// TaskCompleted is the task-completed event
 type TaskCompleted struct {
 	TaskID   string
 	ExitCode int
@@ -51,7 +51,7 @@ type TaskCompleted struct {
 
 func (e TaskCompleted) Topic() string { return "task.completed" }
 
-// TaskFailed 任务失败事件
+// TaskFailed is the task-failed event
 type TaskFailed struct {
 	TaskID string
 	Error  string
@@ -59,21 +59,21 @@ type TaskFailed struct {
 
 func (e TaskFailed) Topic() string { return "task.failed" }
 
-// TaskCancelled 任务取消事件
+// TaskCancelled is the task-cancelled event
 type TaskCancelled struct {
 	TaskID string
 }
 
 func (e TaskCancelled) Topic() string { return "task.cancelled" }
 
-// TaskStopped 任务强制停止事件
+// TaskStopped is the event for a task force-stopped
 type TaskStopped struct {
 	TaskID string
 }
 
 func (e TaskStopped) Topic() string { return "task.stopped" }
 
-// TaskStatusChanged 任务状态变更事件
+// TaskStatusChanged is the task-status-changed event
 type TaskStatusChanged struct {
 	TaskID    string
 	OldStatus string
@@ -84,7 +84,7 @@ func (e TaskStatusChanged) Topic() string { return "task.status-changed" }
 
 // --- Output Events ---
 
-// OutputReceived 输出事件
+// OutputReceived is the output event
 type OutputReceived struct {
 	TaskID string
 	Event  interface{} // OutputEvent DTO

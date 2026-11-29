@@ -8,20 +8,20 @@ import (
 	"github.com/cli-tool-center/tool-center/internal/domain/task"
 )
 
-// MemoryTaskRepository 基于内存的任务仓储实现
+// MemoryTaskRepository is an in-memory task repository implementation
 type MemoryTaskRepository struct {
 	mu    sync.RWMutex
 	tasks map[string]*task.Task
 }
 
-// NewMemoryTaskRepository 创建内存任务仓储
+// NewMemoryTaskRepository creates an in-memory task repository
 func NewMemoryTaskRepository() *MemoryTaskRepository {
 	return &MemoryTaskRepository{
 		tasks: make(map[string]*task.Task),
 	}
 }
 
-// Get 根据ID获取任务
+// Get returns a task by ID
 func (r *MemoryTaskRepository) Get(id string) (*task.Task, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -33,7 +33,7 @@ func (r *MemoryTaskRepository) Get(id string) (*task.Task, error) {
 	return t, nil
 }
 
-// List 获取所有任务
+// List returns all tasks
 func (r *MemoryTaskRepository) List() ([]*task.Task, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -48,7 +48,7 @@ func (r *MemoryTaskRepository) List() ([]*task.Task, error) {
 	return result, nil
 }
 
-// Save 保存任务
+// Save saves a task
 func (r *MemoryTaskRepository) Save(t *task.Task) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -57,7 +57,7 @@ func (r *MemoryTaskRepository) Save(t *task.Task) error {
 	return nil
 }
 
-// Delete 删除任务
+// Delete deletes a task
 func (r *MemoryTaskRepository) Delete(id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

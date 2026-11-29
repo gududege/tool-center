@@ -1,6 +1,6 @@
 package task
 
-// TaskStatus 任务状态
+// TaskStatus is the task status
 type TaskStatus string
 
 const (
@@ -15,12 +15,12 @@ const (
 	Stopped    TaskStatus = "stopped"
 )
 
-// IsTerminal 判断是否为终态
+// IsTerminal reports whether the status is terminal
 func (s TaskStatus) IsTerminal() bool {
 	return s == Completed || s == Failed || s == Cancelled || s == Stopped
 }
 
-// ValidTransitions 返回合法状态转换
+// ValidTransitions returns the legal status transitions
 func (s TaskStatus) ValidTransitions() []TaskStatus {
 	switch s {
 	case Created:

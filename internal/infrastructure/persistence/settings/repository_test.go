@@ -21,8 +21,8 @@ func TestRepository_DefaultSettings(t *testing.T) {
 		t.Fatalf("Get failed: %v", err)
 	}
 
-	if s.Theme != "dark" {
-		t.Errorf("expected default theme 'dark', got '%s'", s.Theme)
+	if s.Theme != "system" {
+		t.Errorf("expected default theme 'system', got '%s'", s.Theme)
 	}
 	if s.PluginDirectory != "./plugins" {
 		t.Errorf("expected default plugin directory './plugins', got '%s'", s.PluginDirectory)
@@ -70,7 +70,7 @@ func TestRepository_Persistence(t *testing.T) {
 	repo := NewRepository(tmpFile)
 
 	s := &domainSettings.Settings{
-		Theme:            "dark",
+		Theme:            "system",
 		PluginDirectory:  "./plugins",
 		MaxOutputLines:   10000,
 		MaxTaskHistory:   100,
@@ -85,6 +85,49 @@ func TestRepository_Persistence(t *testing.T) {
 
 	if len(data) == 0 {
 		t.Fatal("settings file is empty")
+	}
+}
+
+// When an older settings.json lacks appearance fields (accentColor/fonts, etc.), Load should fall back to defaults
+// rather than zero values; the same applies to Runner config explicitly set to null.
+func TestRepository_LoadMergesDefaults(t *testing.T) {
+	tmpFile := filepath.Join(t.TempDir(), "settings.json")
+	legacy := `{
+  "Theme": "light",
+  "PluginDirectory": "./my-plugins",
+  "RunnerPaths": null,
+  "RunnerOptions": null
+}`
+	if err := os.WriteFile(tmpFile, []byte(legacy), 0644); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	repo := NewRepository(tmpFile)
+	if err := repo.Load(); err != nil {
+		t.Fatalf("Load failed: %v", err)
+	}
+	s, err := repo.Get()
+	if err != nil {
+		t.Fatalf("Get failed: %v", err)
+	}
+
+	if s.Theme != "light" {
+		t.Errorf("Theme = %s, want light (from file)", s.Theme)
+	}
+	if s.AccentColor != "neutral" {
+		t.Errorf("AccentColor = %s, want default neutral", s.AccentColor)
+	}
+	if s.FontFamily != "Geist" || s.MonoFontFamily != "Geist Mono" {
+		t.Errorf("FontFamily/MonoFontFamily = %s/%s, want defaults", s.FontFamily, s.MonoFontFamily)
+	}
+	if s.FontSize != 14 || s.FontWeight != 400 {
+		t.Errorf("FontSize/FontWeight = %d/%d, want 14/400", s.FontSize, s.FontWeight)
+	}
+	if s.RunnerPaths["powershell"] != "powershell" {
+		t.Errorf("RunnerPaths not restored to defaults: %#v", s.RunnerPaths)
+	}
+	if s.RunnerOptions["powershell"] != "-ExecutionPolicy Bypass -File" {
+		t.Errorf("RunnerOptions not restored to defaults: %#v", s.RunnerOptions)
 	}
 }
 

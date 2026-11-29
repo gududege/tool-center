@@ -1,12 +1,12 @@
 package plugin
 
-// PluginMetadata 插件元信息
+// PluginMetadata is the plugin metadata
 type PluginMetadata struct {
 	ID          string
 	Name        string
-	NameCn      string // 中文名称
+	NameCn      string // Chinese name
 	Description string
-	DescriptionCn string // 中文描述
+	DescriptionCn string // Chinese description
 	Version     string
 	Author      string
 	Homepage    string

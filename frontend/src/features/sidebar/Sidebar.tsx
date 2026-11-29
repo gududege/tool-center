@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react'
 import { usePluginStore } from '../../stores/pluginStore'
 import { useTabStore } from '../../stores/tabStore'
-import { ScrollArea } from '../../components/ui/ScrollArea'
-import { cn } from '../../components/ui/cn'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useT } from '../../contexts/TranslationContext'
 import type { MenuNode, PluginSummaryDto } from '../../types'
 
@@ -44,7 +46,7 @@ export function buildMenuTree(plugins: PluginSummaryDto[], lang: string = 'en'):
       currentLevel = node.children
     }
 
-    // 叶子节点：插件
+    // Leaf node: plugin
     currentLevel.push({
       id: `plugin-${plugin.id}`,
       name: pluginName,
@@ -90,18 +92,20 @@ function TreeNode({ node, depth, onSelect }: TreeNodeProps) {
     <div>
       <button
         className={cn(
-          'flex w-full items-center gap-1 px-2 py-1 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800',
-          'transition-colors',
+          'flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+          'transition-colors outline-none focus-visible:bg-sidebar-accent',
         )}
-        style={{ paddingLeft: `${8 + depth * 16}px` }}
+        style={{ paddingLeft: `${10 + depth * 16}px` }}
         onClick={handleClick}
       >
         {hasChildren && (
-          <span className="text-xs text-neutral-400">
-            {expanded ? '▼' : '▶'}
-          </span>
+          expanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          )
         )}
-        <span className={cn(node.pluginId ? 'font-normal' : 'font-medium text-neutral-600 dark:text-neutral-400')}>
+        <span className={cn(node.pluginId ? 'font-normal' : 'font-medium text-muted-foreground')}>
           {node.name}
         </span>
       </button>
@@ -151,20 +155,23 @@ export function Sidebar() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-neutral-200 px-3 py-2 dark:border-neutral-800">
-        <span className="text-xs font-semibold uppercase text-neutral-500">{t('sidebar.title')}</span>
-        <button
-          className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex items-center justify-between border-b border-border px-3.5 py-2.5">
+        <span className="text-xs font-semibold uppercase text-muted-foreground">{t('sidebar.title')}</span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-muted-foreground"
           onClick={() => reloadPlugins()}
           title={t('sidebar.reload')}
+          aria-label={t('sidebar.reload')}
         >
-          ↻
-        </button>
+          <RotateCw />
+        </Button>
       </div>
       <ScrollArea className="flex-1">
         {menuTree.length === 0 ? (
-          <div className="p-4 text-center text-sm text-neutral-400">
+          <div className="p-6 text-center text-sm text-muted-foreground">
             {t('sidebar.no_plugins')}
           </div>
         ) : (

@@ -2,7 +2,7 @@ package session
 
 import "time"
 
-// FormSession 表单会话（Tab）
+// FormSession is a form session (Tab)
 type FormSession struct {
 	ID        string
 	PluginID  string
@@ -11,12 +11,12 @@ type FormSession struct {
 	UpdatedAt time.Time
 }
 
-// SessionRegistry 会话注册表
+// SessionRegistry is the session registry
 type SessionRegistry struct {
 	Sessions map[string]*FormSession
 }
 
-// NewSessionRegistry 创建会话注册表
+// NewSessionRegistry creates a session registry
 func NewSessionRegistry() *SessionRegistry {
 	return &SessionRegistry{
 		Sessions: make(map[string]*FormSession),

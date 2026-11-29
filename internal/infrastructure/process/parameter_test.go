@@ -253,7 +253,7 @@ func TestParameterBuilder_DefaultValue(t *testing.T) {
 			DefaultValue: "default.ap20",
 		},
 	}
-	formData := map[string]any{} // 未提供值
+	formData := map[string]any{} // No value provided
 
 	args, err := b.Build(mappings, formData)
 	if err != nil {
@@ -283,7 +283,7 @@ func TestParameterBuilder_MixedParameters(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// 顺序应保持定义顺序
+	// Order should follow the definition order
 	expected := []string{"output.txt", "--project", "demo.ap20", "--overwrite"}
 	if len(args) != len(expected) {
 		t.Fatalf("expected %v, got %v", expected, args)
@@ -313,7 +313,7 @@ func TestParameterBuilder_ArgumentArray_InvalidType(t *testing.T) {
 	mappings := []plugin.ParameterMapping{
 		{Field: "files", Kind: plugin.ArgumentArrayKind},
 	}
-	// 传入字符串而非数组
+	// Pass a string instead of an array
 	formData := map[string]any{"files": "not-an-array"}
 
 	_, err := b.Build(mappings, formData)
@@ -353,7 +353,7 @@ func TestParameterBuilder_Switch_StringTrue(t *testing.T) {
 		{Field: "verbose", Kind: plugin.SwitchKind, Flag: "--verbose"},
 	}
 
-	// 字符串 "true" 也应被视为 true
+	// The string "true" should also be treated as true
 	args, err := b.Build(mappings, map[string]any{"verbose": "true"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -362,7 +362,7 @@ func TestParameterBuilder_Switch_StringTrue(t *testing.T) {
 		t.Errorf("expected [--verbose], got %v", args)
 	}
 
-	// 字符串 "false" 应被视为 false
+	// The string "false" should be treated as false
 	args, err = b.Build(mappings, map[string]any{"verbose": "false"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

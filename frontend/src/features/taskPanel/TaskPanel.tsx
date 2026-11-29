@@ -1,12 +1,26 @@
 import { useEffect } from 'react'
+import { X } from 'lucide-react'
 import { useTaskStore } from '../../stores/taskStore'
 import { useOutputStore } from '../../stores/outputStore'
 import { taskApi } from '../../services/taskApi'
-import { ScrollArea } from '../../components/ui/ScrollArea'
-import { Button } from '../../components/ui/Button'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { useT } from '../../contexts/TranslationContext'
 import type { TaskDto } from '../../types'
 
+// Task status indicator dot: status colors are semantically fixed hues (running=blue/success=green/failure=red...),
+// independent of theme, so they keep fixed hues + dark-mode brightening instead of theme tokens.
 const STATUS_COLORS: Record<string, string> = {
   created: 'bg-neutral-300 dark:bg-neutral-500',
   queued: 'bg-amber-500 dark:bg-amber-400',
@@ -51,24 +65,26 @@ function TaskItem({ task, onTaskClick }: TaskItemProps) {
       )
     : null
 
+  const isActive = task.status === 'running' || task.status === 'cancelling' || task.status === 'stopping'
+
   return (
-    <div className="flex items-center gap-3 px-3 py-2 text-xs">
-      {/* 任务信息 */}
+    <div className="flex items-center gap-3 px-4 py-2.5 text-xs">
+      {/* Task info */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="font-medium truncate">{task.pluginId}</span>
-          <span className="text-neutral-400">#{task.id.slice(0, 8)}</span>
+          <span className="text-muted-foreground">#{task.id.slice(0, 8)}</span>
           <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${STATUS_COLORS[task.status] ?? ''} ${task.status === 'running' ? 'animate-pulse' : ''}`} />
         </div>
-        <div className="text-neutral-500">
+        <div className="text-muted-foreground">
           {t(`task.status.${task.status}`)}
           {duration !== null && ` · ${duration}s`}
         </div>
       </div>
 
-      {/* 操作 */}
+      {/* Actions */}
       <div className="flex items-center gap-1 shrink-0">
-        {(task.status === 'running' || task.status === 'cancelling' || task.status === 'stopping') && (
+        {isActive && (
           <>
             <Button variant="ghost" size="sm" onClick={handleCancel} title={t('button.cancel_task')}>
               {t('task.cancel')}
@@ -81,10 +97,34 @@ function TaskItem({ task, onTaskClick }: TaskItemProps) {
         <Button variant="ghost" size="sm" onClick={handleOpenOutput} title={t('button.view_output')}>
           {t('panel.output')}
         </Button>
-        {task.status !== 'running' && task.status !== 'created' && task.status !== 'queued' && task.status !== 'cancelling' && task.status !== 'stopping' && (
-          <Button variant="ghost" size="sm" onClick={handleDelete} title={t('button.delete_task')}>
-            ✕
-          </Button>
+        {!isActive && task.status !== 'created' && task.status !== 'queued' && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground hover:text-destructive"
+                title={t('button.delete_task')}
+                aria-label={t('button.delete_task')}
+              >
+                <X />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('task.delete_confirm_title')}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t('task.delete_confirm_desc')}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete}>
+                  {t('button.delete')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </div>
     </div>
@@ -105,15 +145,15 @@ export function TaskPanel({ onTaskClick }: TaskPanelProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-border px-3 py-1.5">
-        <span className="text-xs font-semibold uppercase text-neutral-500">
+      <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
+        <span className="text-xs font-semibold uppercase text-muted-foreground">
           {t('panel.tasks')} ({tasks.length})
         </span>
       </div>
       <div className="flex-1 overflow-y-auto">
-        <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+        <div className="divide-y divide-border">
           {tasks.length === 0 ? (
-            <div className="flex h-20 items-center justify-center text-xs text-neutral-400">
+            <div className="flex h-20 items-center justify-center text-xs text-muted-foreground">
               {t('task.no_tasks')}
             </div>
           ) : (

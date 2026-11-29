@@ -2,7 +2,7 @@ package output
 
 import "time"
 
-// OutputSource 输出源
+// OutputSource is the output source
 type OutputSource string
 
 const (
@@ -11,7 +11,7 @@ const (
 	SystemSource OutputSource = "system"
 )
 
-// LogLevel 日志级别
+// LogLevel is the log level
 type LogLevel string
 
 const (
@@ -22,7 +22,7 @@ const (
 	ErrorLevel LogLevel = "error"
 )
 
-// OutputEvent 统一输出事件模型
+// OutputEvent is the unified output event model
 type OutputEvent struct {
 	ID        string
 	TaskID    string
@@ -32,14 +32,14 @@ type OutputEvent struct {
 	Message   string
 }
 
-// OutputBuffer 任务日志缓存（只追加）
+// OutputBuffer is the task log buffer (append-only)
 type OutputBuffer struct {
 	TaskID string
 	Events []OutputEvent
 	MaxLen int
 }
 
-// Append 追加事件，超出限制时FIFO淘汰
+// Append adds an event, evicting the oldest entries (FIFO) when the limit is exceeded
 func (b *OutputBuffer) Append(event OutputEvent) {
 	if b.MaxLen > 0 && len(b.Events) >= b.MaxLen {
 		b.Events = b.Events[len(b.Events)-b.MaxLen+1:]
@@ -47,7 +47,7 @@ func (b *OutputBuffer) Append(event OutputEvent) {
 	b.Events = append(b.Events, event)
 }
 
-// GetEvents 获取所有事件
+// GetEvents returns all events
 func (b *OutputBuffer) GetEvents() []OutputEvent {
 	result := make([]OutputEvent, len(b.Events))
 	copy(result, b.Events)

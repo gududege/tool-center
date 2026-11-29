@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { OutputLine, OutputEventDto } from '../types'
 
 // ---------- rAF batching ----------
-// 收集 1 帧内的输出行，批量 commit 到 Zustand state
+// Collect output lines within 1 frame and commit them to Zustand state in a batch
 let pendingBatch: Record<string, OutputLine[]> = {}
 let rafId: number | null = null
 
@@ -54,7 +54,7 @@ export const useOutputStore = create<OutputState>((set, get) => ({
       level: event.level,
       message: event.message,
     }
-    // 放入待刷新队列
+    // Add to the pending flush queue
     const lines = pendingBatch[taskId] ?? []
     lines.push(line)
     pendingBatch[taskId] = lines
@@ -62,7 +62,7 @@ export const useOutputStore = create<OutputState>((set, get) => ({
   },
 
   appendOutputLine: (taskId: string, line: OutputLine) => {
-    // 也通过 batch 路径，保持一致性
+    // Also go through the batch path for consistency
     const lines = pendingBatch[taskId] ?? []
     lines.push(line)
     pendingBatch[taskId] = lines

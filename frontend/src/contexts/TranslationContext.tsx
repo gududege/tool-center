@@ -7,7 +7,9 @@ interface TranslationContextValue {
   setLanguage: (lang: string) => void
 }
 
-const TranslationContext = createContext<TranslationContextValue>({
+// Export the Context itself: RJSF forms render in a separate Shadow DOM React root,
+// so the main tree's translation value must be bridged in explicitly (see ShadowFormHost).
+export const TranslationContext = createContext<TranslationContextValue>({
   t: (k) => k,
   lang: 'en',
   setLanguage: () => {},

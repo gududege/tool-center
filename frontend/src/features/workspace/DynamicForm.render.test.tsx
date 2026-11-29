@@ -5,8 +5,8 @@ import { withTheme } from '@rjsf/core'
 import { Theme as ShadcnTheme } from '@rjsf/shadcn'
 import validator from '../../lib/rjsfValidator'
 
-// Radix (被 @rjsf/shadcn 间接依赖) 在布局 effect 里读 ResizeObserver；
-// jsdom 没有它，不 polyfill 会 ReferenceError 直接挂掉。
+// Radix (an indirect dependency of @rjsf/shadcn) reads ResizeObserver in its layout effect;
+// jsdom does not provide it, and without a polyfill it throws ReferenceError and crashes.
 class RO {
   observe() {}
   unobserve() {}
@@ -14,7 +14,7 @@ class RO {
 }
 ;(globalThis as any).ResizeObserver = (globalThis as any).ResizeObserver || RO
 
-// 与 DynamicForm.tsx 完全一致的构造方式与自定义 widget。
+// Exactly the same construction and custom widgets as in DynamicForm.tsx.
 const ShadcnForm = withTheme(ShadcnTheme)
 
 function FolderPickerWidget(props: any) {
@@ -58,8 +58,8 @@ const schema = {
   },
 }
 
-// 复刻 DynamicForm 里 localizeUiSchema 的 JSON Forms → RJSF 展平逻辑，
-// 验证 ui:widget 覆盖能解决「format: data-url 退回 FileWidget」的回归。
+// Replicates the JSON Forms → RJSF flattening of localizeUiSchema in DynamicForm,
+// verifying that the ui:widget override fixes the regression where "format: data-url falls back to FileWidget".
 function localizeUiSchema(uiSchema: any): any {
   if (!uiSchema) return undefined
   const fieldUi: Record<string, any> = {}
@@ -113,7 +113,7 @@ const tiaUiSchema = {
 describe('RJSF shadcn renders tia-export schema', () => {
   it('folderPicker ui:widget overrides data-url format → text input + 📁 button, not file input', () => {
     const uiSchema = localizeUiSchema(tiaUiSchema)
-    // 转换产出 RJSF uiSchema：indir/outdir 带 ui:widget=folderPicker，并有 ui:order。
+    // Conversion yields an RJSF uiSchema: indir/outdir have ui:widget=folderPicker, plus ui:order.
     expect(uiSchema.indir['ui:widget']).toBe('folderPicker')
     expect(uiSchema.outdir['ui:widget']).toBe('folderPicker')
     expect(uiSchema['ui:order']).toEqual(['indir', 'outdir', 'sclFormat', 'umacPassword', '*'])
@@ -129,10 +129,10 @@ describe('RJSF shadcn renders tia-export schema', () => {
         showErrorList={false}
       />,
     )
-    // 回归：format: data-url 没有被 folderPicker 覆盖时，这里会是 input[type=file]。
+    // Regression: without the folderPicker override for format: data-url, this would be input[type=file].
     const fileInputs = container.querySelectorAll('input[type="file"]')
     expect(fileInputs.length).toBe(0)
-    // folderPicker widget 渲染了文本框 + 📁 按钮。
+    // The folderPicker widget rendered a text input + a 📁 button.
     const folderTexts = container.querySelectorAll('input[aria-label="folder-text"]')
     expect(folderTexts.length).toBe(2)
     const folderButtons = container.querySelectorAll('button[aria-label="folder-pick"]')
@@ -169,8 +169,8 @@ describe('RJSF shadcn renders tia-export schema', () => {
         showErrorList={false}
       />,
     )
-    // sclFormat enum → FancySelect 触发框 (cmdk-root 上的 role=button)。
-    // 注意 folderPicker 的 📁 也是 button，所以只断言「至少有 select 触发框」。
+    // sclFormat enum → FancySelect trigger (role=button on cmdk-root).
+    // Note the folderPicker's 📁 is also a button, so only assert "at least one select trigger exists".
     const buttons = container.querySelectorAll('[role="button"]')
     expect(buttons.length).toBeGreaterThanOrEqual(1)
     const checkboxes = container.querySelectorAll('[role="checkbox"]')
@@ -198,7 +198,7 @@ describe('RJSF shadcn renders tia-export schema', () => {
     }
     render(<Harness />)
     expect(typeof formRef.current?.validateForm).toBe('function')
-    // formData 为空、indir/outdir 是 required → 校验失败。
+    // formData is empty and indir/outdir are required → validation fails.
     const ok = formRef.current.validateForm()
     expect(ok).toBe(false)
   })

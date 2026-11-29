@@ -4,7 +4,7 @@ import (
 	"time"
 )
 
-// Task 任务领域聚合根
+// Task is the task domain aggregate root
 type Task struct {
 	ID           string
 	PluginID     string
@@ -18,7 +18,7 @@ type Task struct {
 	ProcessID    *string
 }
 
-// CanTransitionTo 判断是否可以转换到目标状态
+// CanTransitionTo reports whether the task can transition to the target status
 func (t *Task) CanTransitionTo(target TaskStatus) bool {
 	if t.Status == target {
 		return false

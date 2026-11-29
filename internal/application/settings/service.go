@@ -4,30 +4,30 @@ import (
 	"github.com/cli-tool-center/tool-center/internal/domain/settings"
 )
 
-// SettingsRepository 配置仓储接口
+// SettingsRepository is the settings repository interface
 type SettingsRepository interface {
 	Get() (*settings.Settings, error)
 	Save(s *settings.Settings) error
 }
 
-// Service 配置应用服务
+// Service is the settings application service
 type Service struct {
 	repo SettingsRepository
 }
 
-// NewService 创建配置服务
+// NewService creates the settings service
 func NewService(repo SettingsRepository) *Service {
 	return &Service{
 		repo: repo,
 	}
 }
 
-// GetSettings 获取配置
+// GetSettings returns the configuration
 func (s *Service) GetSettings() (*settings.Settings, error) {
 	return s.repo.Get()
 }
 
-// SaveSettings 保存配置
+// SaveSettings saves the configuration
 func (s *Service) SaveSettings(set *settings.Settings) error {
 	return s.repo.Save(set)
 }

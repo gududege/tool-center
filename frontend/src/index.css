@@ -1,72 +1,209 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+/* Tailwind v4: class-based dark variant (v3 tailwind.config darkMode: 'class') */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================
+   Density switch point (reserved interface, no settings UI yet)
+   Control heights all go through these variables; toggling data-density on <html>
+   will apply globally in the future without changing any component.
+   compact (default, currently active): sm=1.75rem(28px) md=2.25rem(36px) lg=2.75rem(44px)
+   comfortable (reserved): overall +4px
+   ============================================================ */
+:root {
+  --ctl-height-sm: 1.75rem;
+  --ctl-height-md: 2.25rem;
+  --ctl-height-lg: 2.75rem;
+}
+
+[data-density="comfortable"] {
+  --ctl-height-sm: 2rem;
+  --ctl-height-md: 2.5rem;
+  --ctl-height-lg: 3rem;
+}
+
+/* shadcn nova preset tokens (oklch). @theme inline exposes the variables as utilities;
+   colors reference var(--x) directly, no longer wrapped in hsl(). */
+@theme inline {
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Fonts are referenced indirectly through runtime variables: the settings page can override
+     --app-font-sans / --app-font-mono on <html> for live switching (including RJSF forms). */
+  --font-sans: var(--app-font-sans);
+  --font-heading: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+}
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
-    --radius: 0.5rem;
+    /* ---- Appearance runtime variables (live preview on the settings page overrides these) ---- */
+    --app-font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    --app-font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo,
+      Consolas, "Liberation Mono", "Courier New", monospace;
+    --app-font-weight: 400;
 
-    --sidebar-bg: #f9fafb;
-    --sidebar-fg: #111827;
-    --sidebar-hover: #f3f4f6;
-    --sidebar-active: #e5e7eb;
-    --panel-bg: #ffffff;
-    --panel-border: #e5e7eb;
+    /* Make Tailwind's font-medium / font-semibold follow the global font weight:
+       at the default 400 they keep their original 500/600 levels; when the user picks heavier (600/700) they get heavier too,
+       avoiding the inversion where "body text is bolder than labels". Chromium supports max() for font-weight. */
+    --font-weight-medium: max(500, var(--app-font-weight));
+    --font-weight-semibold: max(600, var(--app-font-weight));
+
+    /* Accent color light and dark sets: JS writes both --accent-* and
+       --accent-*-dark on <html>, and .dark rules select the dark version, with no need to re-inject any stylesheet. */
+    --accent-primary: oklch(0.205 0 0);
+    --accent-primary-foreground: oklch(0.985 0 0);
+    --accent-ring: oklch(0.708 0 0);
+    --accent-primary-dark: oklch(0.922 0 0);
+    --accent-primary-foreground-dark: oklch(0.205 0 0);
+    --accent-ring-dark: oklch(0.556 0 0);
+
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: var(--accent-primary);
+    --primary-foreground: var(--accent-primary-foreground);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.985 0 0);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: var(--accent-ring);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: var(--accent-primary);
+    --sidebar-primary-foreground: var(--accent-primary-foreground);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: var(--accent-ring);
+
+    /* ---- --app-* aliases: the only channel across the Shadow DOM boundary ----
+       var() expands on html, so aliases follow automatically when .dark overrides --x;
+       the RJSF form's override stylesheet references only these --app-*. */
+    --app-background: var(--background);
+    --app-foreground: var(--foreground);
+    --app-card: var(--card);
+    --app-card-foreground: var(--card-foreground);
+    --app-popover: var(--popover);
+    --app-popover-foreground: var(--popover-foreground);
+    --app-primary: var(--primary);
+    --app-primary-foreground: var(--primary-foreground);
+    --app-secondary: var(--secondary);
+    --app-secondary-foreground: var(--secondary-foreground);
+    --app-muted: var(--muted);
+    --app-muted-foreground: var(--muted-foreground);
+    --app-accent: var(--accent);
+    --app-accent-foreground: var(--accent-foreground);
+    --app-destructive: var(--destructive);
+    --app-destructive-foreground: var(--destructive-foreground);
+    --app-border: var(--border);
+    --app-input: var(--input);
+    --app-ring: var(--ring);
+    --app-radius: var(--radius);
   }
 
   .dark {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 0 0% 14.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
-
-    --sidebar-bg: #1f2937;
-    --sidebar-fg: #f9fafb;
-    --sidebar-hover: #374151;
-    --sidebar-active: #4b5563;
-    --panel-bg: #111827;
-    --panel-border: #374151;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: var(--accent-primary-dark);
+    --primary-foreground: var(--accent-primary-foreground-dark);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: oklch(0.985 0 0);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: var(--accent-ring-dark);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: var(--accent-primary-dark);
+    --sidebar-primary-foreground: var(--accent-primary-foreground-dark);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: var(--accent-ring-dark);
   }
-}
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-weight: var(--app-font-weight);
+  }
+
+  html {
+    @apply font-sans;
+  }
 }
 
 html,
@@ -77,7 +214,7 @@ body,
   overflow: hidden;
 }
 
-/* 滚动条样式 */
+/* Scrollbar styles (token-based) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -88,23 +225,23 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--border);
   border-radius: 3px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #4b5563;
+  background: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
 }
 
-/* ANSI 转义码样式（配合 anser use_classes:true） */
-/* 装饰 */
+/* ANSI escape code styles (for anser use_classes:true) */
+/* Decorations */
 .ansi-bold { font-weight: 700; }
 .ansi-italic { font-style: italic; }
 .ansi-underline { text-decoration: underline; }
 .ansi-dim { opacity: 0.6; }
 .ansi-blink { animation: ansi-blink 1s step-end infinite; }
 
-/* 前景色（标准 30-37）— 默认亮色，.dark 暗色覆盖 */
+/* Foreground colors (standard 30-37) — light by default, overridden in .dark */
 .ansi-black-fg { color: #1e293b; }
 .dark .ansi-black-fg { color: #e2e8f0; }
 
@@ -129,7 +266,7 @@ body,
 .ansi-white-fg { color: #334155; }
 .dark .ansi-white-fg { color: #f8fafc; }
 
-/* 背景色（标准 40-47） */
+/* Background colors (standard 40-47) */
 .ansi-black-bg { background-color: #334155; }
 .dark .ansi-black-bg { background-color: #475569; }
 
@@ -154,7 +291,7 @@ body,
 .ansi-white-bg { background-color: #cbd5e1; }
 .dark .ansi-white-bg { background-color: #334155; }
 
-/* 亮色前景（bright 90-97） */
+/* Bright foreground colors (bright 90-97) */
 .ansi-bright-black-fg { color: #64748b; }
 .dark .ansi-bright-black-fg { color: #94a3b8; }
 
@@ -179,7 +316,7 @@ body,
 .ansi-bright-white-fg { color: #475569; }
 .dark .ansi-bright-white-fg { color: #ffffff; }
 
-/* 亮色背景（bright 100-107） */
+/* Bright background colors (bright 100-107) */
 .ansi-bright-black-bg { background-color: #94a3b8; }
 .dark .ansi-bright-black-bg { background-color: #64748b; }
 
@@ -206,12 +343,4 @@ body,
 
 @keyframes ansi-blink {
   50% { opacity: 0; }
-}
-
-/* 输入框 focus */
-input:focus,
-select:focus,
-textarea:focus {
-  outline: none;
-  ring: 2px solid #3b82f6;
 }

@@ -1,12 +1,15 @@
 import { useEffect, useCallback } from 'react'
+import { Events } from '@wailsio/runtime'
 
 type WailsEventHandler = (data: any) => void
 
 /**
- * 监听 Wails 事件的 Hook
+ * Hook for listening to Wails events
  *
- * Wails v2 通过 runtime.EventsOn / EventsOff 实现事件
- * 在 WebView 中通过 window.runtime.EventsOn 暴露
+ * Wails v3 subscribes to events via Events.On from @wailsio/runtime.
+ * The single-argument payload from the Go side app.Event.Emit(name, payload) arrives
+ * on WailsEvent.data in the callback; this hook unwraps it and forwards it to the handler (matching
+ * v2's EventsOn(name, data => ...) callback signature).
  */
 export function useWailsEvent(
   eventName: string,
@@ -16,28 +19,19 @@ export function useWailsEvent(
   const stableHandler = useCallback(handler, deps)
 
   useEffect(() => {
-    const runtime = (window as any).runtime ?? (window as any).wails?.runtime
-    if (!runtime?.EventsOn) {
-      console.warn('[WailsEvent] runtime.EventsOn not available')
-      return
-    }
-
-    runtime.EventsOn(eventName, stableHandler)
+    const off = Events.On(eventName, (event: any) => {
+      stableHandler(event?.data)
+    })
 
     return () => {
-      if (runtime?.EventsOff) {
-        runtime.EventsOff(eventName, stableHandler)
-      }
+      off?.()
     }
   }, [eventName, stableHandler])
 }
 
 /**
- * 触发 Wails 事件（通常前端不需要，留给后端触发）
+ * Emit a Wails event (normally not needed on the frontend; left for the backend to trigger)
  */
 export function wailsEmit(eventName: string, data?: any) {
-  const runtime = (window as any).runtime ?? (window as any).wails?.runtime
-  if (runtime?.EventsEmit) {
-    runtime.EventsEmit(eventName, data)
-  }
+  Events.Emit(eventName, data)
 }

@@ -81,7 +81,7 @@ func TestService_LoadPlugins(t *testing.T) {
 		t.Fatalf("expected 2 plugins, got %d", len(plugins))
 	}
 
-	// 验证事件
+	// Verify events
 	found := false
 	for _, e := range bus.published {
 		if e.Topic() == "plugin.loaded" {
@@ -146,10 +146,10 @@ func TestService_Reload(t *testing.T) {
 		},
 	}, bus, settings.DefaultSettings())
 
-	// 首次加载
+	// Initial load
 	svc.LoadPlugins()
 
-	// 重新加载应清空已有插件并重新加载
+	// Reload should clear existing plugins and load them again
 	count, err := svc.Reload()
 	if err != nil {
 		t.Fatalf("Reload failed: %v", err)
@@ -211,12 +211,12 @@ func TestService_SaveAndLoadHistory(t *testing.T) {
 		t.Errorf("expected 3 entries, got %d", len(entries))
 	}
 
-	// 最新记录在最前（JSON 数字反序列化为 float64）
+	// The newest entry comes first (JSON numbers deserialize as float64)
 	if entries[0].FormData["n"].(float64) != 3 {
 		t.Errorf("expected newest entry n=3, got %v", entries[0].FormData["n"])
 	}
 
-	// 验证文件已写入
+	// Verify the file was written
 	path := filepath.Join(dir, "history.json")
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("history file not created: %v", err)

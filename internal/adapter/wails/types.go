@@ -2,7 +2,7 @@ package wails
 
 import "encoding/json"
 
-// PluginSummaryDto 插件摘要 DTO
+// PluginSummaryDto is a plugin summary DTO
 type PluginSummaryDto struct {
 	ID            string        `json:"id"`
 	Name          string        `json:"name"`
@@ -14,7 +14,7 @@ type PluginSummaryDto struct {
 	Navigation    NavigationDto `json:"navigation"`
 }
 
-// PluginDto 完整插件 DTO
+// PluginDto is the full plugin DTO
 type PluginDto struct {
 	Metadata   PluginMetadataDto      `json:"metadata"`
 	Navigation NavigationDto          `json:"navigation"`
@@ -22,7 +22,7 @@ type PluginDto struct {
 	Execution  ExecutionDefinitionDto `json:"execution"`
 }
 
-// PluginMetadataDto 插件元数据 DTO
+// PluginMetadataDto is the plugin metadata DTO
 type PluginMetadataDto struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
@@ -34,22 +34,22 @@ type PluginMetadataDto struct {
 	Icon          string `json:"icon,omitempty"`
 }
 
-// NavigationDto 导航 DTO
+// NavigationDto is the navigation DTO
 type NavigationDto struct {
 	Group   []string `json:"group"`
 	GroupCn []string `json:"group_cn,omitempty"`
 	Order   int      `json:"order"`
 }
 
-// FormDefinitionDto 表单定义 DTO
+// FormDefinitionDto is the form definition DTO
 //
-// Schema/UISchema 用 json.RawMessage 透传原始 JSON 字节，保留字段定义顺序。
+// Schema/UISchema pass through raw JSON bytes via json.RawMessage, preserving field definition order.
 type FormDefinitionDto struct {
 	Schema   json.RawMessage `json:"schema,omitempty"`
 	UISchema json.RawMessage `json:"uiSchema,omitempty"`
 }
 
-// ExecutionDefinitionDto 执行定义 DTO
+// ExecutionDefinitionDto is the execution definition DTO
 type ExecutionDefinitionDto struct {
 	Target           string                `json:"target"`
 	Runner           string                `json:"runner,omitempty"`
@@ -57,7 +57,7 @@ type ExecutionDefinitionDto struct {
 	Parameters       []ParameterMappingDto `json:"parameters,omitempty"`
 }
 
-// ParameterMappingDto 参数映射 DTO
+// ParameterMappingDto is the parameter mapping DTO
 type ParameterMappingDto struct {
 	Field        string `json:"field"`
 	Kind         string `json:"kind"`
@@ -69,7 +69,7 @@ type ParameterMappingDto struct {
 	DefaultValue any    `json:"defaultValue,omitempty"`
 }
 
-// TaskDto 任务 DTO
+// TaskDto is the task DTO
 type TaskDto struct {
 	ID        string `json:"id"`
 	PluginID  string `json:"pluginId"`
@@ -79,7 +79,7 @@ type TaskDto struct {
 	EndedAt   string `json:"endedAt,omitempty"`
 }
 
-// OutputEventDto 输出事件 DTO
+// OutputEventDto is the output event DTO
 type OutputEventDto struct {
 	TaskID    string `json:"taskId"`
 	Timestamp string `json:"timestamp"`
@@ -88,10 +88,14 @@ type OutputEventDto struct {
 	Message   string `json:"message"`
 }
 
-// SettingsDto 配置 DTO
+// SettingsDto is the settings DTO
 type SettingsDto struct {
 	Theme            string            `json:"theme"`
-	FormTheme        string            `json:"formTheme,omitempty"`
+	AccentColor      string            `json:"accentColor,omitempty"`
+	FontFamily       string            `json:"fontFamily,omitempty"`
+	MonoFontFamily   string            `json:"monoFontFamily,omitempty"`
+	FontSize         int               `json:"fontSize,omitempty"`
+	FontWeight       int               `json:"fontWeight,omitempty"`
 	PluginDirectory  string            `json:"pluginDirectory"`
 	Language         string            `json:"language,omitempty"`
 	SidebarCollapsed bool              `json:"sidebarCollapsed"`
@@ -102,7 +106,7 @@ type SettingsDto struct {
 	RunnerOptions    map[string]string `json:"runnerOptions,omitempty"`
 }
 
-// SystemInfoDto 系统信息 DTO
+// SystemInfoDto is the system info DTO
 type SystemInfoDto struct {
 	AppVersion string `json:"appVersion"`
 	BuildTime  string `json:"buildTime"`
@@ -110,70 +114,76 @@ type SystemInfoDto struct {
 	Os         string `json:"os"`
 }
 
-// ApiErrorDto 统一错误 DTO
+// AppInfoDto is the About page info (from build/config.yml)
+type AppInfoDto struct {
+	Version    string `json:"version"`
+	Repository string `json:"repository"`
+}
+
+// ApiErrorDto is the unified error DTO
 type ApiErrorDto struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Details string `json:"details,omitempty"`
 }
 
-// RunPluginRequest 执行插件请求
+// RunPluginRequest is the run plugin request
 type RunPluginRequest struct {
 	PluginID string         `json:"pluginId"`
 	FormData map[string]any `json:"formData"`
 }
 
-// RunPluginResponse 执行插件响应
+// RunPluginResponse is the run plugin response
 type RunPluginResponse struct {
 	TaskID string `json:"taskId"`
 }
 
-// CancelTaskResponse 取消任务响应
+// CancelTaskResponse is the cancel task response
 type CancelTaskResponse struct {
 	Success bool `json:"success"`
 }
 
-// StopTaskResponse 强制停止任务响应
+// StopTaskResponse is the force stop task response
 type StopTaskResponse struct {
 	Success bool `json:"success"`
 }
 
-// DeleteTaskResponse 删除任务响应
+// DeleteTaskResponse is the delete task response
 type DeleteTaskResponse struct {
 	Success bool `json:"success"`
 }
 
-// ReloadPluginsResponse 重载插件响应
+// ReloadPluginsResponse is the reload plugins response
 type ReloadPluginsResponse struct {
 	Count int `json:"count"`
 }
 
-// ValidationResultDto 表单验证结果
+// ValidationResultDto is the form validation result
 type ValidationResultDto struct {
 	Valid  bool                 `json:"valid"`
 	Errors []ValidationErrorDto `json:"errors,omitempty"`
 }
 
-// ValidationErrorDto 验证错误
+// ValidationErrorDto is a validation error
 type ValidationErrorDto struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
 }
 
-// PluginHistoryEntryDto 插件参数历史条目
+// PluginHistoryEntryDto is a plugin parameter history entry
 type PluginHistoryEntryDto struct {
 	Timestamp string         `json:"timestamp"`
 	Label     string         `json:"label"`
 	FormData  map[string]any `json:"formData"`
 }
 
-// FileFilterDto 文件选择过滤器
+// FileFilterDto is a file selection filter
 type FileFilterDto struct {
 	DisplayName string   `json:"displayName"`
 	Patterns    []string `json:"patterns"`
 }
 
-// DialogResponse 对话框响应
+// DialogResponse is the dialog response
 type DialogResponse struct {
 	Path string `json:"path,omitempty"`
 }

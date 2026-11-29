@@ -1,24 +1,11 @@
 /// <reference types="vite/client" />
 
+// Global object injected by the Wails v3 runtime (absent in pure browser dev mode)
 interface Window {
-  go?: {
-    main?: {
-      PluginApi?: any
-      TaskApi?: any
-      SettingsApi?: any
-      SystemApi?: any
-    }
-  }
-  runtime?: {
-    EventsOn?: (eventName: string, callback: (data?: any) => void) => void
-    EventsOff?: (eventName: string) => void
-    EventsEmit?: (eventName: string, data?: any) => void
-  }
-  wails?: {
-    runtime?: {
-      EventsOn?: (eventName: string, callback: (data?: any) => void) => void
-      EventsOff?: (eventName: string) => void
-      EventsEmit?: (eventName: string, data?: any) => void
-    }
+  _wails?: {
+    flags?: Record<string, any>
+    invoke?: (...args: any[]) => any
+    clientId?: number
+    [key: string]: any
   }
 }

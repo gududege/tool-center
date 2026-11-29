@@ -32,20 +32,26 @@ vi.mock('../stores/tabStore', () => ({
   useTabStore: vi.fn(() => ({ tabs: [], activeTabId: null })),
 }))
 
-function createMockRuntime() {
-  const handlers: Record<string, Array<(...args: any[]) => void>> = {}
-  return {
-    EventsOn: vi.fn((event: string, handler: (...args: any[]) => void) => {
-      if (!handlers[event]) handlers[event] = []
-      handlers[event].push(handler)
-    }),
-    EventsOff: vi.fn(),
-    emit(event: string, data: any) {
-      if (handlers[event]) {
-        handlers[event].forEach((h) => h(data))
-      }
-    },
+// Wails v3: events go through Events.On from @wailsio/runtime, so mock that module.
+const onHandlers: Record<string, Array<(event: { name: string; data: any }) => void>> = {}
+const onMock = vi.fn((eventName: string, callback: (event: { name: string; data: any }) => void) => {
+  if (!onHandlers[eventName]) onHandlers[eventName] = []
+  onHandlers[eventName].push(callback)
+  return () => {
+    onHandlers[eventName] = onHandlers[eventName].filter((h) => h !== callback)
   }
+})
+
+vi.mock('@wailsio/runtime', () => ({
+  Events: {
+    On: (...args: any[]) => onMock(...(args as [string, any])),
+    Emit: vi.fn(),
+  },
+}))
+
+// Simulate the Go side app.Event.Emit(name, payload) → JS receives {name, data: payload}
+function emitEvent(name: string, data: any) {
+  onHandlers[name]?.forEach((h) => h({ name, data }))
 }
 
 function setupStores() {
@@ -63,14 +69,13 @@ function setupStores() {
 }
 
 describe('useTaskEvents', () => {
-  let runtime: ReturnType<typeof createMockRuntime>
   let stores: ReturnType<typeof setupStores>
 
   beforeEach(() => {
     vi.clearAllMocks()
-    runtime = createMockRuntime()
-    ;(window as any).runtime = runtime
-    ;(window as any).wails = undefined
+    for (const key of Object.keys(onHandlers)) {
+      delete onHandlers[key]
+    }
     stores = setupStores()
   })
 
@@ -78,7 +83,7 @@ describe('useTaskEvents', () => {
     renderHook(() => useTaskEvents())
 
     const event: TaskCreatedEvent = { taskId: 'task-1', pluginId: 'p1' }
-    runtime.emit('task:created', event)
+    emitEvent('task:created', event)
 
     expect(stores.addTask).toHaveBeenCalledTimes(1)
     const call = stores.addTask.mock.calls[0][0]
@@ -91,7 +96,7 @@ describe('useTaskEvents', () => {
     renderHook(() => useTaskEvents())
 
     const event: TaskFailedEvent = { taskId: 'task-1', error: 'something went wrong' }
-    runtime.emit('task:failed', event)
+    emitEvent('task:failed', event)
 
     expect(stores.updateTask).toHaveBeenCalledWith('task-1', {
       status: 'failed',
@@ -109,7 +114,7 @@ describe('useTaskEvents', () => {
       source: 'stdout',
       message: 'hello world',
     }
-    runtime.emit('output:append', event)
+    emitEvent('output:append', event)
 
     expect(stores.appendOutput).toHaveBeenCalledWith('task-1', event)
   })
@@ -118,7 +123,7 @@ describe('useTaskEvents', () => {
     renderHook(() => useTaskEvents())
 
     const event: PluginsReloadedEvent = { count: 3 }
-    runtime.emit('plugin:reloaded', event)
+    emitEvent('plugin:reloaded', event)
 
     expect(stores.fetchPlugins).toHaveBeenCalledTimes(1)
   })

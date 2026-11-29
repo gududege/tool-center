@@ -8,22 +8,22 @@ import (
 	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
 )
 
-// ParameterBuilder 参数构建器，将 FormData 转换为 CLI 参数
+// ParameterBuilder builds parameters, converting FormData into CLI arguments
 type ParameterBuilder struct{}
 
-// NewParameterBuilder 创建参数构建器
+// NewParameterBuilder creates a parameter builder
 func NewParameterBuilder() *ParameterBuilder {
 	return &ParameterBuilder{}
 }
 
-// Build 根据参数映射和表单数据生成 CLI 参数列表
+// Build generates the CLI argument list from the parameter mappings and form data
 func (b *ParameterBuilder) Build(mappings []plugin.ParameterMapping, formData map[string]any) ([]string, error) {
 	var args []string
 
 	for _, m := range mappings {
 		val, exists := formData[m.Field]
 		if !exists {
-			// 使用默认值
+			// Use the default value
 			if m.DefaultValue != nil {
 				val = m.DefaultValue
 			} else {
@@ -126,7 +126,7 @@ func (b *ParameterBuilder) buildOptionArray(m plugin.ParameterMapping, val any) 
 		}
 		args = append(args, fmt.Sprintf("%s=%s", m.Flag, strings.Join(parts, sep)))
 	default:
-		// 默认 repeat
+		// Default to repeat
 		for _, v := range arr {
 			if s := fmt.Sprint(v); s != "" {
 				args = append(args, m.Flag, s)
@@ -139,7 +139,7 @@ func (b *ParameterBuilder) buildOptionArray(m plugin.ParameterMapping, val any) 
 func (b *ParameterBuilder) buildSwitch(m plugin.ParameterMapping, val any) ([]string, error) {
 	flagVal, ok := val.(bool)
 	if !ok {
-		// 尝试字符串
+		// Try to parse as a string
 		s := fmt.Sprint(val)
 		flagVal = s == "true" || s == "1"
 	}

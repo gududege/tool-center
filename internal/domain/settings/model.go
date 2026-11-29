@@ -1,12 +1,19 @@
 package settings
 
-// Settings 系统配置
+// Settings holds the system configuration
 type Settings struct {
-	Theme             string
-	// FormTheme 是 RJSF shadcn 的子主题 id（default/caffeine/claude/clean-slate/
-	// amethyst-haze/neo-brutalism/pastel-dreams/soft-pop/twitter/vercel）。仅存储
-	// 字符串，明暗模式跟随 Theme 字段。
-	FormTheme         string
+	// Theme: system (follow the OS, default) | light | dark
+	Theme string
+	// AccentColor is the accent color id (neutral/red/rose/orange/..., see frontend lib/appearance.ts),
+	// applied to buttons, Switch, Slider, focus rings, and the sidebar primary.
+	AccentColor string
+	// FontFamily is the UI font family name (Geist is bundled by default); MonoFontFamily is the monospace font,
+	// whose allowed values are fonts installed on the system (see internal/infrastructure/fonts).
+	FontFamily     string
+	MonoFontFamily string
+	// FontSize is the base font size (px); FontWeight is the font weight (300/400/600/700).
+	FontSize          int
+	FontWeight        int
 	PluginDirectory   string
 	MaxOutputLines    int
 	MaxTaskHistory    int
@@ -22,7 +29,7 @@ type Settings struct {
 	RunnerOptions     map[string]string
 }
 
-// RuntimeState 运行时状态
+// RuntimeState is the runtime state
 type RuntimeState struct {
 	StartedAt      string
 	LoadedPlugins  int
@@ -30,11 +37,15 @@ type RuntimeState struct {
 	ActiveSessions int
 }
 
-// DefaultSettings 返回默认配置
+// DefaultSettings returns the default configuration
 func DefaultSettings() *Settings {
 	return &Settings{
-		Theme:             "dark",
-		FormTheme:         "default",
+		Theme:             "system",
+		AccentColor:       "neutral",
+		FontFamily:        "Geist",
+		MonoFontFamily:    "Geist Mono",
+		FontSize:          14,
+		FontWeight:        400,
 		PluginDirectory:   "./plugins",
 		MaxOutputLines:    10000,
 		MaxTaskHistory:    100,

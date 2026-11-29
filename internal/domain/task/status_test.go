@@ -34,7 +34,7 @@ func TestTaskStatus_ValidTransitions(t *testing.T) {
 		to   TaskStatus
 		want bool
 	}{
-		// 合法转换
+		// Valid transitions
 		{Created, Queued, true},
 		{Queued, Running, true},
 		{Running, Completed, true},
@@ -44,7 +44,7 @@ func TestTaskStatus_ValidTransitions(t *testing.T) {
 		{Running, Stopping, true},
 		{Stopping, Stopped, true},
 
-		// 非法转换
+		// Invalid transitions
 		{Created, Running, false},
 		{Created, Completed, false},
 		{Queued, Completed, false},
@@ -54,7 +54,7 @@ func TestTaskStatus_ValidTransitions(t *testing.T) {
 		{Stopped, Running, false},
 		{Completed, Failed, false},
 
-		// 相同状态
+		// Same status
 		{Created, Created, false},
 		{Running, Running, false},
 	}

@@ -1,11 +1,11 @@
 package wails
 
 import (
-	"context"
+	"fmt"
 	"runtime"
 	"strings"
 
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 var (
@@ -13,23 +13,15 @@ var (
 	BuildTime  = "unknown"
 )
 
-// SystemApi 系统相关 API
-type SystemApi struct {
-	ctx context.Context
-}
+// SystemApi provides system-related APIs
+type SystemApi struct{}
 
-// NewSystemApi 创建系统 API
+// NewSystemApi creates the system API
 func NewSystemApi() *SystemApi {
 	return &SystemApi{}
 }
 
-// SetContext 注入 Wails runtime context（在 OnStartup 中调用，与 EventBridge 同模式）。
-// 文件/目录对话框必须经由 wails runtime 的 context 才能唤起原生系统对话框。
-func (a *SystemApi) SetContext(ctx context.Context) {
-	a.ctx = ctx
-}
-
-// GetSystemInfo 获取系统信息
+// GetSystemInfo returns system information
 func (a *SystemApi) GetSystemInfo() SystemInfoDto {
 	return SystemInfoDto{
 		AppVersion: AppVersion,
@@ -39,60 +31,64 @@ func (a *SystemApi) GetSystemInfo() SystemInfoDto {
 	}
 }
 
-// toWailsFilters 把 DTO 的 []FileFilterDto 转成 wails runtime 的 []runtime.FileFilter。
-// wails 的 FileFilter.Pattern 是分号分隔的单个字符串（如 "*.txt;*.csv"），而 DTO 用数组。
-func toWailsFilters(filters []FileFilterDto) []wailsRuntime.FileFilter {
-	out := make([]wailsRuntime.FileFilter, 0, len(filters))
+// applyOpenFilters adds the DTO's []FileFilterDto to the open file dialog builder.
+// Wails' FileFilter.Pattern is a single semicolon-separated string (e.g. "*.txt;*.csv"), while the DTO uses an array.
+func applyOpenFilters(dialog *application.OpenFileDialogStruct, filters []FileFilterDto) *application.OpenFileDialogStruct {
 	for _, f := range filters {
-		out = append(out, wailsRuntime.FileFilter{
-			DisplayName: f.DisplayName,
-			Pattern:     strings.Join(f.Patterns, ";"),
-		})
+		dialog = dialog.AddFilter(f.DisplayName, strings.Join(f.Patterns, ";"))
 	}
-	return out
+	return dialog
 }
 
-// OpenFileDialog 打开文件选择对话框（原生系统对话框）。
-// 取消选择时返回空 DialogResponse（path 为空字符串），由前端判空处理。
+// applySaveFilters adds the DTO's []FileFilterDto to the save file dialog builder.
+func applySaveFilters(dialog *application.SaveFileDialogStruct, filters []FileFilterDto) *application.SaveFileDialogStruct {
+	for _, f := range filters {
+		dialog = dialog.AddFilter(f.DisplayName, strings.Join(f.Patterns, ";"))
+	}
+	return dialog
+}
+
+// OpenFileDialog opens a file selection dialog (native system dialog).
+// When cancelled it returns an empty DialogResponse (path is an empty string), which the frontend handles.
 func (a *SystemApi) OpenFileDialog(title string, filters []FileFilterDto) (*DialogResponse, error) {
-	if a.ctx == nil {
-		return &DialogResponse{}, nil
-	}
-	path, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title:   title,
-		Filters: toWailsFilters(filters),
-	})
+	dialog := application.Get().Dialog.OpenFile()
+	dialog.SetTitle(title)
+	dialog = applyOpenFilters(dialog, filters)
+	path, err := dialog.CanChooseFiles(true).CanChooseDirectories(false).PromptForSingleSelection()
 	if err != nil {
 		return nil, err
 	}
 	return &DialogResponse{Path: path}, nil
 }
 
-// OpenFolderDialog 打开文件夹选择对话框（原生系统对话框）。
+// OpenFolderDialog opens a folder selection dialog (native system dialog).
 func (a *SystemApi) OpenFolderDialog(title string) (*DialogResponse, error) {
-	if a.ctx == nil {
-		return &DialogResponse{}, nil
-	}
-	path, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: title,
-	})
+	dialog := application.Get().Dialog.OpenFile()
+	dialog.SetTitle(title)
+	path, err := dialog.CanChooseFiles(false).CanChooseDirectories(true).PromptForSingleSelection()
 	if err != nil {
 		return nil, err
 	}
 	return &DialogResponse{Path: path}, nil
 }
 
-// SaveFileDialog 打开保存文件对话框（原生系统对话框）。
+// SaveFileDialog opens a save file dialog (native system dialog).
 func (a *SystemApi) SaveFileDialog(title string, filters []FileFilterDto) (*DialogResponse, error) {
-	if a.ctx == nil {
-		return &DialogResponse{}, nil
-	}
-	path, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
-		Title:   title,
-		Filters: toWailsFilters(filters),
-	})
+	dialog := application.Get().Dialog.SaveFile()
+	dialog.SetOptions(&application.SaveFileDialogOptions{Title: title})
+	dialog = applySaveFilters(dialog, filters)
+	path, err := dialog.PromptForSingleSelection()
 	if err != nil {
 		return nil, err
 	}
 	return &DialogResponse{Path: path}, nil
+}
+
+// OpenURL opens a link in the system default browser (the GitHub address on the About page).
+// Only http/https is accepted, to avoid being invoked as an arbitrary protocol handler.
+func (a *SystemApi) OpenURL(url string) error {
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		return fmt.Errorf("unsupported url scheme: %s", url)
+	}
+	return application.Get().Browser.OpenURL(url)
 }

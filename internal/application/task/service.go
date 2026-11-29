@@ -7,16 +7,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/cli-tool-center/tool-center/internal/domain/events"
 	"github.com/cli-tool-center/tool-center/internal/domain/output"
 	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
 	domainProcess "github.com/cli-tool-center/tool-center/internal/domain/process"
 	domainTask "github.com/cli-tool-center/tool-center/internal/domain/task"
-	"github.com/google/uuid"
 )
 
-// ProcessRunner 进程运行器接口
+// ProcessRunner is the process runner interface
 type ProcessRunner interface {
 	Start(processID string, req domainProcess.StartRequest) error
 	Wait(processID string) (int, error)
@@ -26,17 +26,17 @@ type ProcessRunner interface {
 	SetOutputHandler(handler func(taskID string, line string, source string))
 }
 
-// ParameterBuilder 参数构建器接口
+// ParameterBuilder is the parameter builder interface
 type ParameterBuilder interface {
 	Build(mappings []plugin.ParameterMapping, formData map[string]any) ([]string, error)
 }
 
-// PluginRepository 插件仓储接口（应用层定义）
+// PluginRepository is the plugin repository interface (defined in the application layer)
 type PluginRepository interface {
 	Get(id string) (*plugin.Plugin, error)
 }
 
-// Service 任务应用服务
+// Service is the task application service
 type Service struct {
 	tasks         domainTask.Repository
 	plugins       PluginRepository
@@ -51,7 +51,7 @@ type Service struct {
 	runnerOptions map[string]string
 }
 
-// NewService 创建任务服务
+// NewService creates the task service
 func NewService(
 	tasks domainTask.Repository,
 	plugins PluginRepository,
@@ -74,20 +74,20 @@ func NewService(
 		runnerOptions: runnerOptions,
 	}
 
-	// 设置输出处理器
+	// Set the output handler
 	runner.SetOutputHandler(s.handleOutput)
 
 	return s
 }
 
-// RunPlugin 执行插件，返回任务ID
+// RunPlugin runs a plugin and returns the task ID
 func (s *Service) RunPlugin(pluginID string, formData map[string]any) (string, error) {
 	p, err := s.plugins.Get(pluginID)
 	if err != nil {
 		return "", fmt.Errorf("plugin %s not found: %w", pluginID, err)
 	}
 
-	// 构建参数
+	// Build arguments
 	args, err := s.paramBuilder.Build(p.Execution.Parameters, formData)
 	if err != nil {
 		return "", fmt.Errorf("build arguments: %w", err)
@@ -95,7 +95,7 @@ func (s *Service) RunPlugin(pluginID string, formData map[string]any) (string, e
 
 	slog.Info("run plugin", "pluginId", pluginID, "runner", p.Execution.Runner, "target", p.Execution.Target, "args", args)
 
-	// 创建任务
+	// Create the task
 	task := &domainTask.Task{
 		ID:        generateID(),
 		PluginID:  pluginID,
@@ -106,7 +106,7 @@ func (s *Service) RunPlugin(pluginID string, formData map[string]any) (string, e
 		return "", fmt.Errorf("save task: %w", err)
 	}
 
-	// 初始化输出缓冲区
+	// Initialize the output buffer
 	s.outputsMu.Lock()
 	s.outputs[task.ID] = &output.OutputBuffer{
 		TaskID: task.ID,
@@ -115,13 +115,13 @@ func (s *Service) RunPlugin(pluginID string, formData map[string]any) (string, e
 	}
 	s.outputsMu.Unlock()
 
-	// 发送创建事件
+	// Publish the created event
 	s.eventBus.Publish(events.TaskCreated{
 		TaskID:   task.ID,
 		PluginID: pluginID,
 	})
 
-	// 异步执行
+	// Run asynchronously
 	go s.executeTask(task.ID, p, args)
 
 	return task.ID, nil
@@ -236,7 +236,7 @@ func (s *Service) executeTask(taskID string, p *plugin.Plugin, args []string) {
 	s.runner.Remove(taskID)
 }
 
-// transitionTaskStatus 原子更新任务状态
+// transitionTaskStatus atomically updates the task status
 func (s *Service) transitionTaskStatus(taskID string, status domainTask.TaskStatus) {
 	t, err := s.tasks.Get(taskID)
 	if err != nil {
@@ -253,8 +253,8 @@ func (s *Service) transitionTaskStatus(taskID string, status domainTask.TaskStat
 	}
 }
 
-// saveTaskFinalState 保存任务终态，若已被 CancelTask 设为终态则跳过。
-// apply 可选，用于在 Save 前设置附加字段（如 ExitCode）。
+// saveTaskFinalState saves the task's final state, skipping it if CancelTask has already made it terminal.
+// apply is optional and can set additional fields before Save (e.g. ExitCode).
 func (s *Service) saveTaskFinalState(taskID string, status domainTask.TaskStatus, errMsg string, apply func(t *domainTask.Task)) {
 	t, err := s.tasks.Get(taskID)
 	if err != nil {
@@ -276,7 +276,7 @@ func (s *Service) saveTaskFinalState(taskID string, status domainTask.TaskStatus
 	}
 }
 
-// handleOutput 处理进程输出
+// handleOutput handles process output
 func (s *Service) handleOutput(taskID string, line string, source string) {
 	sourceType := output.StdoutSource
 	if source == "stderr" {
@@ -301,7 +301,7 @@ func (s *Service) handleOutput(taskID string, line string, source string) {
 	})
 }
 
-// appendSystemOutput 追加系统日志
+// appendSystemOutput appends a system log entry
 func (s *Service) appendSystemOutput(taskID string, message string) {
 	event := output.OutputEvent{
 		TaskID:    taskID,
@@ -321,24 +321,24 @@ func (s *Service) appendSystemOutput(taskID string, message string) {
 	})
 }
 
-// getOutputBuffer 线程安全获取输出缓冲区
+// getOutputBuffer returns the output buffer in a thread-safe way
 func (s *Service) getOutputBuffer(taskID string) *output.OutputBuffer {
 	s.outputsMu.RLock()
 	defer s.outputsMu.RUnlock()
 	return s.outputs[taskID]
 }
 
-// GetTask 获取单个任务
+// GetTask returns a single task
 func (s *Service) GetTask(id string) (*domainTask.Task, error) {
 	return s.tasks.Get(id)
 }
 
-// ListTasks 获取所有任务
+// ListTasks returns all tasks
 func (s *Service) ListTasks() ([]*domainTask.Task, error) {
 	return s.tasks.List()
 }
 
-// CancelTask 优雅取消任务：发 Ctrl+C → 5min → Kill
+// CancelTask gracefully cancels a task: send Ctrl+C → 5min → Kill
 func (s *Service) CancelTask(id string) error {
 	task, err := s.tasks.Get(id)
 	if err != nil {
@@ -366,7 +366,7 @@ func (s *Service) CancelTask(id string) error {
 	return nil
 }
 
-// StopTask 强制停止任务：直接 Kill
+// StopTask force-stops a task: Kill immediately
 func (s *Service) StopTask(id string) error {
 	task, err := s.tasks.Get(id)
 	if err != nil {
@@ -397,7 +397,7 @@ func (s *Service) StopTask(id string) error {
 	return nil
 }
 
-// DeleteTask 删除任务
+// DeleteTask deletes a task
 func (s *Service) DeleteTask(id string) error {
 	if err := s.tasks.Delete(id); err != nil {
 		slog.Warn("delete task: failed", "id", id, "error", err)
@@ -408,7 +408,7 @@ func (s *Service) DeleteTask(id string) error {
 	return nil
 }
 
-// GetTaskOutput 获取任务输出
+// GetTaskOutput returns the task output
 func (s *Service) GetTaskOutput(taskID string) ([]output.OutputEvent, error) {
 	buf := s.getOutputBuffer(taskID)
 	if buf == nil {
@@ -417,7 +417,7 @@ func (s *Service) GetTaskOutput(taskID string) ([]output.OutputEvent, error) {
 	return buf.GetEvents(), nil
 }
 
-// generateID 生成简单 ID
+// generateID generates a simple ID
 func generateID() string {
 	return "task-" + uuid.New().String()
 }

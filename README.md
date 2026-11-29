@@ -1,91 +1,126 @@
 # CLI Tool Center
 
-管理并运行 CLI 工具的桌面应用，基于 Wails v2 (Go + React) 构建。
+A desktop app for managing and running CLI tools, built with Wails v3 (Go + React).
 
-![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go)
+![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7+-3178C6?logo=typescript)
-![Wails](https://img.shields.io/badge/Wails-2.10+-DF0000?logo=wails)
+![Wails](https://img.shields.io/badge/Wails-3.1+-DF0000?logo=wails)
+
+[中文说明](./README_cn.md)
 
 ---
 
-## 功能
+## Features
 
-- **插件化架构**：在 `plugins/` 目录下放置插件即可自动加载，无需重新编译主程序。
-- **JSON Schema 驱动表单**：通过 `schema.json` + `uischema.json` 自动生成参数配置界面。
-- **CLI 参数映射**：支持 argument、option、switch、option-array 等多种参数类型。
-- **任务管理**：支持多任务并发执行，任务与 Tab 解耦。
-- **历史参数**：自动保存最近 5 次表单参数，方便复用。
-- **命令预览**：实时查看由表单数据生成的命令行。
-- **输出面板**：统一查看 stdout / stderr / system 日志。
+- **Plugin architecture**: drop a plugin into the plugin directory and it loads without rebuilding the app; the sidebar reload button hot-reloads the plugin list.
+- **JSON Schema driven forms**: `schema.json` + `uischema.json` generate the parameter UI automatically.
+- **CLI argument mapping**: argument, option, switch, bool-option, dual-switch and option-array kinds.
+- **Task management**: run multiple tasks concurrently; tasks are decoupled from tabs.
+- **Parameter history**: after form validation passes, parameters are saved to the plugin's `history.json` (latest 5 entries).
+- **Command preview**: a Preview toggle above the form shows the command line generated from the current values.
+- **Output panel**: unified view of stdout / stderr / system logs.
+- **Resizable layout**: accent-colored drag handles between sidebar, form area and output panel.
+- **Settings center**: four tabs — General / Plugins / Interpreter / About:
+  - General: 18 accent colors, interface and mono fonts (enumerated from installed system fonts), font size 10–24, font weight 300/400/600/700. Changes preview immediately; Save persists.
+  - Plugins: plugin directory.
+  - Interpreter: executable path and arguments for CMD / BAT / PowerShell / Shell / Python / Node.js.
+  - Reset only restores the visible options of the current tab and saves immediately; Save saves all tabs.
+- **Internationalization**: English / 中文 (English by default). Plugins can provide `name_cn` / `description_cn` / `group_cn` and `title_cn` fields.
+- **Theme**: light / dark / system (system by default).
+- **Single instance**: launching again focuses the existing window (Wails v3 SingleInstance).
+- **System tray**: closing the window hides it to the tray; the tray menu can restore or quit.
 
 ---
 
-## 截图
+## Screenshot
 
-![主界面截图](docs/screenshot.png)
+![Main window](docs/screenshot.png)
 
 ---
 
-## 架构
+## Settings
+
+Open via **Settings** in the header:
+
+| Tab | Contents |
+| --- | --- |
+| General | Accent color, interface font, mono font, font size, font weight |
+| Plugins | Plugin directory (default `./plugins`, resolved against the process working directory) |
+| Interpreter | Executable path and arguments for the six interpreters |
+| About | Version and GitHub repository link (version comes from `build/config.yml` → `info.version`) |
+
+- Font dropdowns list fonts installed on this system; the mono dropdown only lists monospaced fonts. **Newly installed fonts appear after restarting the app.**
+- If the saved font is no longer installed when the settings dialog opens, it falls back to the default font with a warning; the change is persisted only after Save.
+- Closing the dialog or pressing Esc reverts unsaved previews; Reset asks for confirmation and only affects the current tab.
+- Defaults: theme `system`, language `en`, fonts `Geist` / `Geist Mono`, size 14, weight 400, plugin directory `./plugins`. Existing `settings.json` values are never overwritten by defaults.
+
+---
+
+## Architecture
 
 ```
 frontend/         ← React 19 + TypeScript + Vite + TailwindCSS + shadcn/ui
   src/features/
-    workspace/      ← DynamicForm（RJSF + Shadow DOM）
-    sidebar/        ← 插件导航树
-    taskPanel/      ← 任务列表
-    outputPanel/    ← 日志输出
-internal/         ← Go 后端
-  adapter/wails/    ← Wails API 层
-  application/      ← 应用服务层
-  domain/           ← 领域层（Plugin, Task, Output...）
-  infrastructure/   ← 基础设施（文件系统、进程管理）
-plugins/          ← 插件目录
-main.go           ← Wails 入口
+    workspace/      ← DynamicForm (RJSF + Shadow DOM)
+    sidebar/        ← plugin navigation tree
+    taskPanel/      ← task list
+    outputPanel/    ← log output
+    settings/       ← settings center (four tabs + per-tab Reset)
+  src/lib/          ← appearance tokens (appearance.ts), plugin localization
+internal/         ← Go backend
+  adapter/wails/    ← Wails API layer (incl. FontApi system font enumeration)
+  application/      ← application services
+  domain/           ← domain model (Plugin, Task, Output, Settings...)
+  infrastructure/   ← filesystem, process management, font scanning
+plugins/          ← plugins, grouped by platform
+docs/             ← plugin authoring docs
+main.go           ← Wails entry point
 ```
 
 ---
 
-## 开发
+## Development
 
-### 前置依赖
+### Prerequisites
 
-- [Go 1.25+](https://go.dev/dl/)
-- [Node.js 22+](https://nodejs.org/)
-- [Wails CLI v2](https://wails.io/docs/gettingstarted/installation)
+- [Go 1.27+](https://go.dev/dl/)
+- [Node.js 24.22+](https://nodejs.org/)
+- [wails3 CLI](https://wails.io/docs/gettingstarted/installation): `go install github.com/wailsapp/wails/v3/cmd/wails3@latest`
+- [Task](https://taskfile.dev) (bundled with wails3, or install separately)
 
-### 安装依赖
+### Install dependencies
 
 ```bash
 cd frontend && npm install
 ```
 
-### 开发模式
+### Dev mode
 
 ```bash
-wails dev
+wails3 dev
 ```
 
-### 构建
+### Build
 
 ```bash
-# 当前平台
-wails build
+# Current platform
+wails3 build
 
-# 指定平台
-wails build -platform windows/amd64
-wails build -platform linux/amd64
-wails build -platform darwin/amd64
-wails build -platform darwin/arm64
+# Cross-compile
+wails3 build GOOS=windows ARCH=amd64
+wails3 build GOOS=linux ARCH=amd64
+wails3 build GOOS=darwin ARCH=arm64
 ```
 
-### 测试
+`wails3 build` generates TypeScript bindings, builds the frontend, generates icons/assets and compiles the Go binary into `bin/`.
+
+### Tests
 
 ```bash
-# Go 后端
+# Go backend
 go test ./...
 
-# 前端
+# Frontend
 cd frontend
 npm run test
 npm run build
@@ -93,67 +128,71 @@ npm run build
 
 ---
 
-## 插件开发
+## Plugin development
 
-每个插件是一个独立目录，包含 `plugin.json`、`schema.json`、`uischema.json` 和可执行文件。
+Each plugin is a self-contained directory with `plugin.json`, `schema.json`, `uischema.json` and an executable.
+
+In this repository plugins are grouped by platform; release builds copy the matching platform's plugins into `plugins/` next to the executable:
 
 ```text
 plugins/
+├── plugin.schema.json
 ├── windows-amd64/my-tool/
 │   ├── plugin.json
 │   ├── schema.json
 │   ├── uischema.json
 │   ├── my-tool.exe
 │   └── my-tool.ps1
-├── linux-amd64/my-tool/       # Linux 跨平台
-└── darwin-arm64/my-tool/      # macOS 跨平台
+├── linux-amd64/my-tool/       # Linux
+└── darwin-arm64/my-tool/      # macOS
 ```
 
-参考文档：
+At runtime the app scans the **direct subdirectories** of the plugin directory. The default is `./plugins` (relative to the process working directory); when running from the repository root, set it to `./plugins/windows-amd64` (or the matching platform) under Settings → Plugins. Click the sidebar reload button after adding or editing plugins.
+
+Documentation:
 
 - [Plugin Authoring Guide](./docs/usage.md)
 - [Plugin Authoring Skill](./docs/skill.md)
-- [Plugin Specification](./docs/Plugin%20Specification.md)
+- [Plugin JSON Schema](./plugins/plugin.schema.json)
 
-示例插件（以 Windows 为例，各平台均有对应目录）：
+Example plugins (Windows shown; every platform has its own copy):
 
-- [`plugins/windows-amd64/tia-export`](./plugins/windows-amd64/tia-export) — 工业自动化导出工具示例。
-- [`plugins/windows-amd64/tcping`](./plugins/windows-amd64/tcping) — 网络工具示例。
-- [`plugins/windows-amd64/cli-print-binary`](./plugins/windows-amd64/cli-print-binary) — 基础 binary runner 演示。
-- [`plugins/windows-amd64/cli-print-powershell`](./plugins/windows-amd64/cli-print-powershell) — PowerShell runner 演示。
-- [`plugins/windows-amd64/cli-print-python`](./plugins/windows-amd64/cli-print-python) — Python runner 演示。
-- [`plugins/windows-amd64/cli-print-nodejs`](./plugins/windows-amd64/cli-print-nodejs) — Node.js runner 演示。
+- [`plugins/windows-amd64/tia-export`](./plugins/windows-amd64/tia-export) — industrial automation export example.
+- [`plugins/windows-amd64/tcping`](./plugins/windows-amd64/tcping) — network tool example.
+- [`plugins/windows-amd64/cli-print-binary`](./plugins/windows-amd64/cli-print-binary) — minimal binary runner demo.
+- [`plugins/windows-amd64/cli-print-powershell`](./plugins/windows-amd64/cli-print-powershell) — PowerShell runner demo.
+- [`plugins/windows-amd64/cli-print-python`](./plugins/windows-amd64/cli-print-python) — Python runner demo.
+- [`plugins/windows-amd64/cli-print-nodejs`](./plugins/windows-amd64/cli-print-nodejs) — Node.js runner demo.
 
 ---
 
-## 发布
+## Release
 
-### 自动发布
+The version has a single source of truth: `build/config.yml` → `info.version` (also shown on the About page). Pushing a change to `build/config.yml` on `main` triggers two idempotent workflows:
 
-推送符合 `v*` 格式的 tag 时，GitHub Actions 会自动交叉编译并发布到 GitHub Releases：
+| Workflow | Trigger | Behavior |
+| --- | --- | --- |
+| Auto Release | `build/config.yml` changes on `main` | Reads `info.version`, derives `v<version>`, and builds/packages/publishes all platforms if no GitHub Release exists; otherwise skips |
+| Auto Tag | Same | Creates and pushes the `v<version>` Git tag if missing; otherwise skips |
+
+You can also trigger the pipeline manually:
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+gh workflow run auto-release.yml
 ```
 
-支持的构建目标：
+Artifacts:
 
-| 平台 | 架构 | 产物 |
+| Platform | Arch | Artifact |
 | --- | --- | --- |
 | Windows | amd64 | `cli-tool-center-windows-amd64.zip` |
 | Linux | amd64 | `cli-tool-center-linux-amd64.tar.gz` |
-| macOS | amd64 | `cli-tool-center-darwin-amd64.zip` |
 | macOS | arm64 | `cli-tool-center-darwin-arm64.zip` |
 
-### 手动快照构建
-
-```bash
-gh workflow run release.yml --field snapshot=true
-```
+> Tags/releases created with `GITHUB_TOKEN` do not cascade new workflow runs. Auto Tag therefore only creates the tag, while building and publishing are handled inside Auto Release.
 
 ---
 
-## 许可证
+## License
 
 MIT

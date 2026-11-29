@@ -9,7 +9,7 @@ import (
 	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
 )
 
-// PluginConfig plugin.json 根结构
+// PluginConfig is the root structure of plugin.json
 type PluginConfig struct {
 	SchemaVersion string            `json:"schemaVersion"`
 	ID            string            `json:"id"`
@@ -56,15 +56,15 @@ type ParameterConfig struct {
 	DefaultValue any    `json:"defaultValue,omitempty"`
 }
 
-// Loader 文件系统插件加载器
+// Loader is a filesystem plugin loader
 type Loader struct{}
 
-// NewLoader 创建插件加载器
+// NewLoader creates a plugin loader
 func NewLoader() *Loader {
 	return &Loader{}
 }
 
-// Load 扫描并加载 plugins 目录下的所有插件
+// Load scans and loads all plugins under the plugins directory
 func (l *Loader) Load(dir string) ([]*plugin.Plugin, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -78,7 +78,7 @@ func (l *Loader) Load(dir string) ([]*plugin.Plugin, error) {
 		}
 		p, err := l.loadPlugin(filepath.Join(dir, entry.Name()))
 		if err != nil {
-			// 单个插件加载失败不影响其他插件
+			// A single plugin failing to load does not affect other plugins
 			fmt.Fprintf(os.Stderr, "warn: skip plugin %s: %v\n", entry.Name(), err)
 			continue
 		}
@@ -87,7 +87,7 @@ func (l *Loader) Load(dir string) ([]*plugin.Plugin, error) {
 	return plugins, nil
 }
 
-// loadPlugin 加载单个插件
+// loadPlugin loads a single plugin
 func (l *Loader) loadPlugin(pluginDir string) (*plugin.Plugin, error) {
 	configPath := filepath.Join(pluginDir, "plugin.json")
 	data, err := os.ReadFile(configPath)
@@ -142,8 +142,8 @@ func (l *Loader) loadPlugin(pluginDir string) (*plugin.Plugin, error) {
 		p.Form.SchemaPath = l.resolvePath(pluginDir, cfg.Form.Schema)
 		p.Form.UISchemaPath = l.resolvePath(pluginDir, cfg.Form.UISchema)
 
-		// 加载 schema.json
-		// 直接保存原始字节（json.RawMessage），避免 map 序列化时按字母序重排字段。
+		// Load schema.json
+		// Store the raw bytes directly (json.RawMessage) to avoid map serialization reordering fields alphabetically.
 		if p.Form.SchemaPath != "" {
 			schemaData, err := os.ReadFile(p.Form.SchemaPath)
 			if err != nil {
@@ -155,7 +155,7 @@ func (l *Loader) loadPlugin(pluginDir string) (*plugin.Plugin, error) {
 			p.Form.Schema = json.RawMessage(schemaData)
 		}
 
-		// 加载 uischema.json
+		// Load uischema.json
 		if p.Form.UISchemaPath != "" {
 			uiData, err := os.ReadFile(p.Form.UISchemaPath)
 			if err == nil && json.Valid(uiData) {
@@ -196,7 +196,7 @@ func (l *Loader) loadPlugin(pluginDir string) (*plugin.Plugin, error) {
 	return p, nil
 }
 
-// resolvePath 解析路径（支持相对路径）
+// resolvePath resolves a path (relative paths are supported)
 func (l *Loader) resolvePath(baseDir, path string) string {
 	if path == "" {
 		return ""

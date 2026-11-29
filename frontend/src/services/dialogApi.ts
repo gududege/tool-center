@@ -1,10 +1,12 @@
 /**
- * Dialog API 服务层
+ * Dialog API service layer
  *
- * 调用 Go 后端 SystemApi 的原生文件/目录选择对话框（经由 Wails runtime）。
- * Go 侧用 wails/v2/pkg/runtime 的 OpenDirectoryDialog/OpenFileDialog/SaveFileDialog
- * 唤起操作系统原生对话框。在 Wails 环境外（开发浏览器模式）优雅降级为 prompt。
+ * Calls the Go backend SystemApi's native file/directory picker dialogs (wails3 bindings).
+ * The Go side invokes OS-native dialogs via application.Dialog.
+ * Gracefully degrades to prompt outside the Wails environment (browser dev mode).
  */
+
+import { OpenFileDialog, OpenFolderDialog, SaveFileDialog } from '@bindings/systemapi'
 
 interface FileFilter {
   displayName: string
@@ -20,20 +22,16 @@ interface OpenFileOptions extends DialogOptions {
   filters?: FileFilter[]
 }
 
-// Go 绑定：window.go.wails.SystemApi（由 wails generate 自动生成）。
-// 其返回值是 { path?: string }（DialogResponse），取消选择时 path 为空字符串。
-function getSystemApi(): any {
-  return (window as any).go?.wails?.SystemApi
-}
-
+// Wails environment detection: the v3 runtime injects window._wails (with flags),
+// which does not exist in pure browser dev mode.
 function isWails(): boolean {
-  return typeof getSystemApi()?.OpenFolderDialog === 'function'
+  return typeof window !== 'undefined' && !!(window as any)._wails?.flags
 }
 
-/** 打开目录选择对话框 */
+/** Open a directory picker dialog */
 export async function openDirectoryDialog(options: DialogOptions = {}): Promise<string | null> {
   if (isWails()) {
-    const res = await getSystemApi().OpenFolderDialog(options.title ?? 'Select Directory')
+    const res = await OpenFolderDialog(options.title ?? 'Select Directory')
     return res?.path || null
   }
   // Fallback for dev/browser mode
@@ -41,14 +39,14 @@ export async function openDirectoryDialog(options: DialogOptions = {}): Promise<
   return path || null
 }
 
-/** 打开文件选择对话框 */
+/** Open a file picker dialog */
 export async function openFileDialog(options: OpenFileOptions = {}): Promise<string | null> {
   if (isWails()) {
     const filters = options.filters?.map((f) => ({
       displayName: f.displayName,
       patterns: f.patterns,
     })) ?? []
-    const res = await getSystemApi().OpenFileDialog(options.title ?? 'Select File', filters)
+    const res = await OpenFileDialog(options.title ?? 'Select File', filters)
     return res?.path || null
   }
   // Fallback for dev/browser mode
@@ -56,14 +54,14 @@ export async function openFileDialog(options: OpenFileOptions = {}): Promise<str
   return path || null
 }
 
-/** 打开保存文件对话框 */
+/** Open a save file dialog */
 export async function saveFileDialog(options: OpenFileOptions = {}): Promise<string | null> {
   if (isWails()) {
     const filters = options.filters?.map((f) => ({
       displayName: f.displayName,
       patterns: f.patterns,
     })) ?? []
-    const res = await getSystemApi().SaveFileDialog(options.title ?? 'Save File', filters)
+    const res = await SaveFileDialog(options.title ?? 'Save File', filters)
     return res?.path || null
   }
   // Fallback for dev/browser mode

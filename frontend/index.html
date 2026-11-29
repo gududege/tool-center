@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CLI Tool Center</title>
+    <script>
+      // Theme pre-hydration: set html.dark from the previous session's theme before first paint,
+      // avoiding a white/dark flash on startup (FOUC). The key matches next-themes' default storageKey;
+      // with no stored value, follow the system (consistent with the default value, system).
+      ;(function () {
+        try {
+          var t = localStorage.getItem('theme')
+          var dark = t
+            ? t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+          document.documentElement.classList.toggle('dark', dark)
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

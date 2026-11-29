@@ -1,9 +1,17 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useTheme } from 'next-themes'
+import { toast } from 'sonner'
 import { getDefaultFormState } from '@rjsf/utils'
 import validator from '../../lib/rjsfValidator'
 import { useT } from '../../contexts/TranslationContext'
-import { Button } from '../../components/ui/Button'
-import { ScrollArea } from '../../components/ui/ScrollArea'
+import { Button } from '@/components/ui/button'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import type { PluginDto, Tab, OutputEventDto, PluginHistoryEntryDto } from '../../types'
 import { usePluginStore } from '../../stores/pluginStore'
 import { useTabStore } from '../../stores/tabStore'
@@ -42,15 +50,11 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   const [running, setRunning] = useState(false)
   const [previewEnabled, setPreviewEnabled] = useState(false)
   const [history, setHistory] = useState<PluginHistoryEntryDto[]>([])
-  const [historyOpen, setHistoryOpen] = useState(false)
 
-  // RJSF Form 实例引用 —— 用于在点 Run 时程序化触发校验。
-  // 因为表单渲染在 Shadow DOM 里，外层 Run 按钮无法依赖 RJSF 默认的 SubmitButton
-  // 触发校验，所以持有实例后手动调用 validateForm()。
+  // RJSF Form instance ref — used to programmatically trigger validation when Run is clicked.
+  // Because the form is rendered inside a Shadow DOM, the outer Run button cannot rely on RJSF's
+  // default SubmitButton to trigger validation, so we hold the instance and call validateForm() manually.
   const formRef = useRef<any>(null)
-
-  // 历史下拉容器引用，用于点击外部关闭。
-  const historyRef = useRef<HTMLDivElement | null>(null)
 
   // Track which plugin already had its schema defaults applied so we only fill
   // defaults once per plugin/tab instance. After this, skipDefaults prevents
@@ -58,29 +62,9 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   const defaultsAppliedFor = useRef<string | null>(null)
 
   // Track the app's dark mode so the shadow form can mirror it.
-  const [isDark, setIsDark] = useState(
-    typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
-  )
-  useEffect(() => {
-    const el = document.documentElement
-    const sync = () => setIsDark(el.classList.contains('dark'))
-    sync()
-    const observer = new MutationObserver(sync)
-    observer.observe(el, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
-  }, [])
-
-  // 点击历史下拉外部时关闭下拉菜单。
-  useEffect(() => {
-    if (!historyOpen) return
-    const handleClick = (e: MouseEvent) => {
-      if (!historyRef.current?.contains(e.target as Node)) {
-        setHistoryOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [historyOpen])
+  // next-themes provides theme state centrally, so no MutationObserver on the html class is needed.
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === 'dark'
 
   // ── Localize schema / uiSchema ──
   const localizedSchema = useMemo(() => {
@@ -164,24 +148,23 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   // ── Run plugin ──
   const handleRun = useCallback(async () => {
     if (!plugin) return
-    // 提交前先程序化校验表单。validateForm() 返回 false 时 RJSF 会把错误
-    // 写入内部 state 并通过 showErrorList 渲染（focusOnFirstError 聚焦首个错误字段）。
-    // 校验不通过则不保存历史、不发起后端运行。
+    // Validate the form programmatically before submitting. When validateForm() returns false,
+    // RJSF writes errors into internal state and renders them via showErrorList (focusOnFirstError focuses the first invalid field).
+    // If validation fails, no history is saved and no backend run is started.
     if (formRef.current && typeof formRef.current.validateForm === 'function') {
       const ok = formRef.current.validateForm()
       if (!ok) return
     }
 
-    // 校验通过后保存当前参数到插件目录 history.json（最多 5 条滚动保存）。
+    // After validation passes, save the current parameters to history.json in the plugin directory (rolling, max 5 entries).
     try {
       await pluginApi.saveHistory(plugin.metadata.id, resolvedFormData)
-      // 保存成功后刷新本地历史列表
+      // Refresh the local history list after a successful save
       const updated = await pluginApi.getHistory(plugin.metadata.id)
       setHistory(updated)
     } catch (err: any) {
-      // 历史保存失败不影响运行；可在控制台输出警告。
-      // eslint-disable-next-line no-console
-      console.warn('save history failed', err)
+      // A failed history save does not block the run; a toast notification is enough.
+      toast.error(t('toast.history_save_failed'))
     }
 
     setRunning(true)
@@ -191,8 +174,10 @@ export function DynamicForm({ tab }: DynamicFormProps) {
         formData: resolvedFormData,
       })
       setTabTaskId(tab.id, resp.taskId)
+      toast.success(t('toast.run_started'))
     } catch (err: any) {
-      setError(err?.message ?? t('form.error_run'))
+      // Run failed: the form stays usable; the error is shown via toast instead of replacing the whole page.
+      toast.error(err?.message ?? t('form.error_run'))
     } finally {
       setRunning(false)
     }
@@ -233,7 +218,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
           const data = JSON.parse(reader.result as string)
           setFormData((prev) => ({ ...prev, ...data }))
         } catch {
-          // ignore invalid JSON
+          toast.error(t('toast.import_invalid'))
         }
       }
       reader.readAsText(file)
@@ -243,12 +228,11 @@ export function DynamicForm({ tab }: DynamicFormProps) {
 
   const handleHistoryLoad = useCallback((entry: PluginHistoryEntryDto) => {
     setFormData(entry.formData)
-    setHistoryOpen(false)
   }, [])
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-neutral-400">
+      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
         {t('form.loading')}
       </div>
     )
@@ -256,7 +240,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
 
   if (error) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-red-500">
+      <div className="flex h-full items-center justify-center text-sm text-destructive">
         {error}
       </div>
     )
@@ -264,7 +248,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
 
   if (!plugin) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-neutral-400">
+      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
         {t('form.not_found')}
       </div>
     )
@@ -277,18 +261,18 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   return (
     <div className="flex h-full flex-col">
       {/* Form title */}
-      <div className="border-b border-border px-4 py-3">
+      <div className="border-b border-border px-5 py-4">
         <h2 className="text-base font-semibold">
           {lang === 'zh' && plugin.metadata.name_cn ? plugin.metadata.name_cn : plugin.metadata.name}
         </h2>
         {localizedDescription && (
-          <p className="mt-0.5 text-xs text-muted-foreground">{localizedDescription}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{localizedDescription}</p>
         )}
       </div>
 
       {/* Form area — RJSF shadcn form rendered in a Shadow DOM so its Tailwind v4
           CSS stays contained and never recolors the rest of the app. */}
-      <ScrollArea className="flex-1 p-4">
+      <ScrollArea className="min-h-0 flex-1 px-5 py-4">
         <div className="mx-auto max-w-2xl">
           <ShadowFormHost
             isDark={isDark}
@@ -306,7 +290,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
 
           {/* Command preview */}
           {previewEnabled && (
-            <div className="mt-4 rounded-md bg-neutral-100 p-3 font-mono text-xs dark:bg-neutral-800">
+            <div className="mt-4 rounded-md bg-muted p-4 font-mono text-xs">
               <div className="mb-1 text-muted-foreground">{t('form.preview_label')}</div>
               <code>{previewCommand}</code>
             </div>
@@ -315,7 +299,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
       </ScrollArea>
 
       {/* Action buttons */}
-      <div className="flex items-center gap-2 border-t border-border px-4 py-3">
+      <div className="flex items-center gap-2 border-t border-border px-5 py-3.5">
         <Button onClick={handleRun} disabled={running} className="min-w-24">
           {t('form.run')}
         </Button>
@@ -336,38 +320,31 @@ export function DynamicForm({ tab }: DynamicFormProps) {
         <Button variant="outline" onClick={handleExport} title={t('form.export')}>
           {t('form.export')}
         </Button>
-        <div className="relative" ref={historyRef}>
-          <Button
-            variant="outline"
-            onClick={() => setHistoryOpen((prev) => !prev)}
-            title={t('form.history')}
-          >
-            {t('form.history')}
-          </Button>
-          {historyOpen && (
-            <div className="absolute right-0 bottom-full z-50 mb-1 w-56 rounded-md border border-border bg-background shadow-md">
-              <div className="max-h-60 overflow-auto py-1">
-                {history.length === 0 ? (
-                  <div className="px-3 py-2 text-xs text-muted-foreground">
-                    {t('form.no_history')}
-                  </div>
-                ) : (
-                  history.map((entry, idx) => (
-                    <button
-                      key={entry.timestamp}
-                      type="button"
-                      className="w-full px-3 py-2 text-left text-xs hover:bg-accent"
-                      onClick={() => handleHistoryLoad(entry)}
-                      title={entry.label}
-                    >
-                      {entry.label}
-                    </button>
-                  ))
-                )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" title={t('form.history')}>
+              {t('form.history')}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="w-56">
+            {history.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-muted-foreground">
+                {t('form.no_history')}
               </div>
-            </div>
-          )}
-        </div>
+            ) : (
+              history.map((entry) => (
+                <DropdownMenuItem
+                  key={entry.timestamp}
+                  onClick={() => handleHistoryLoad(entry)}
+                  title={entry.label}
+                  className="text-xs"
+                >
+                  <span className="truncate">{entry.label}</span>
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   )

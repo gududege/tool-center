@@ -76,7 +76,7 @@ func TestMemoryPluginRepository_Delete(t *testing.T) {
 func TestMemoryPluginRepository_Concurrency(t *testing.T) {
 	repo := NewMemoryPluginRepository()
 
-	// 并发读写
+	// Concurrent reads and writes
 	done := make(chan bool, 10)
 	for i := 0; i < 10; i++ {
 		go func(n int) {

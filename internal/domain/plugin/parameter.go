@@ -1,6 +1,6 @@
 package plugin
 
-// ParameterKind 参数映射类型
+// ParameterKind is the parameter mapping kind
 type ParameterKind string
 
 const (
@@ -13,7 +13,7 @@ const (
 	DualSwitchKind    ParameterKind = "dual-switch"
 )
 
-// ParameterMapping 表单字段到 CLI 参数的映射
+// ParameterMapping maps a form field to a CLI parameter
 type ParameterMapping struct {
 	Field        string
 	Kind         ParameterKind

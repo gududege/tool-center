@@ -85,3 +85,6 @@ plugins/**/history.json
 .cache/
 .temp/
 tmp/
+# Task runner cache & agent state
+.task/
+.zcode/

@@ -10,21 +10,21 @@ import (
 	"github.com/cli-tool-center/tool-center/internal/infrastructure/filesystem"
 )
 
-// callbackMessage 复刻 Wails dispatcher 用来回传结果的结构：
-// internal/frontend/dispatcher/calls.go 里 CallbackMessage.Result 是 interface{}，
-// 把 *PluginDto 装进 interface{} 再 json.Marshal —— 这就是前端拿到的 JSON。
-// 该测试验证 json.RawMessage 在这条路径上保持原始 JSON 对象（而非 base64），
-// 且 schema properties 字段顺序与源文件一致。
+// callbackMessage replicates the structure Wails dispatcher uses to return results:
+// in internal/frontend/dispatcher/calls.go, CallbackMessage.Result is interface{},
+// so *PluginDto is placed into interface{} and then json.Marshal'ed -- that is the JSON the frontend receives.
+// This test verifies that json.RawMessage stays a raw JSON object (not base64) on this path,
+// and that the order of schema properties fields matches the source file.
 type callbackMessage struct {
 	CallbackID string      `json:"callbackID"`
 	Result     interface{} `json:"result"`
 	Err        string      `json:"err,omitempty"`
 }
 
-// loadTiaExport 加载真实 tia-export 插件，返回完整 domain Plugin。
+// loadTiaExport loads the real tia-export plugin and returns the full domain Plugin.
 func loadTiaExport(t *testing.T) *domainPlugin.Plugin {
 	t.Helper()
-	// tia-export 目录相对仓库根。go test 的工作目录是包目录。
+	// The tia-export directory is relative to the repository root. go test's working directory is the package directory.
 	dir, err := filepath.Abs(filepath.Join("..", "..", "..", "plugins", "windows-amd64"))
 	if err != nil {
 		t.Fatal(err)
@@ -43,15 +43,15 @@ func loadTiaExport(t *testing.T) *domainPlugin.Plugin {
 	return nil
 }
 
-// TestPluginDto_RawMessageSurvivesWailsMarshal 验证端到端序列化：
-// pluginToFull → *PluginDto 装进 callbackMessage.Result(interface{}) → json.Marshal，
-// 结果 JSON 里 form.schema 必须是嵌套对象（不是 base64 字符串），
-// 且 properties 字段顺序必须是 indir, outdir, exportMode, ...（与 schema.json 一致）。
+// TestPluginDto_RawMessageSurvivesWailsMarshal verifies end-to-end serialization:
+// pluginToFull -> *PluginDto placed into callbackMessage.Result(interface{}) -> json.Marshal;
+// in the resulting JSON, form.schema must be a nested object (not a base64 string),
+// and the properties field order must be indir, outdir, exportMode, ... (matching schema.json).
 func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 	p := loadTiaExport(t)
 	dto := pluginToFull(p)
 
-	// 复刻 Wails dispatcher 的回传序列化路径。
+	// Replicate the serialization path Wails dispatcher uses to return results.
 	msg := callbackMessage{CallbackID: "cb1", Result: &dto}
 	out, err := json.Marshal(msg)
 	if err != nil {
@@ -59,30 +59,30 @@ func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 	}
 	jsonStr := string(out)
 
-	// 1) schema 必须是对象，不是 base64 字符串。base64 只含 A-Za-z0-9+/=，
-	//    对象会以 {"$schema":... 或 {"type":... 开头。schema.json 带 $schema 字段，
-	//    所以这里找 properties 对象头。
+	// 1) schema must be an object, not a base64 string. base64 contains only A-Za-z0-9+/=,
+	//    while an object starts with {"$schema":... or {"type":... . schema.json has a $schema field,
+	//    so look for the properties object header here.
 	schemaObjIdx := strings.Index(jsonStr, `"schema":{"$schema":`)
 	if schemaObjIdx < 0 {
 		schemaObjIdx = strings.Index(jsonStr, `"schema":{"type":`)
 	}
 	if schemaObjIdx < 0 {
-		// 可能是 base64 —— 截取 schema 字段值前后 120 字符帮助诊断。
+		// It may be base64 -- take 120 characters around the schema field value to help diagnose.
 		i := strings.Index(jsonStr, `"schema":"`)
 		if i >= 0 {
 			end := i + 120
 			if end > len(jsonStr) {
 				end = len(jsonStr)
 			}
-			t.Fatalf("schema 透传失败：前端会收到 base64 而非对象。片段: %s", jsonStr[i:end])
+			t.Fatalf("schema passthrough failed: the frontend would receive base64 instead of an object. Fragment: %s", jsonStr[i:end])
 		}
-		t.Fatalf("在结果 JSON 里找不到 schema 对象。完整片段前 400 字符: %s", trunc(jsonStr, 400))
+		t.Fatalf("schema object not found in result JSON. First 400 characters of the full fragment: %s", trunc(jsonStr, 400))
 	}
 
-	// 2) properties 字段顺序必须保留 schema.json 定义顺序。
-	//    用 json.Decoder Token 流从 schema 子对象提取 properties 键序，
-	//    不经过 map（map 会字母序）。
-	//    先把外层 callbackMessage.result.form.schema 抽出来。
+	// 2) properties field order must preserve the order defined in schema.json.
+	//    Use a json.Decoder token stream to extract the properties key order from the schema sub-object,
+	//    without going through a map (maps sort alphabetically).
+	//    First extract the outer callbackMessage.result.form.schema.
 	var top struct {
 		Result struct {
 			Form struct {
@@ -110,10 +110,10 @@ func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 		}
 	}
 
-	// 3) enum 字段（sclFormat）必须以对象形式存在，确保前端 select widget 能拿到 enumOptions。
+	// 3) The enum field (sclFormat) must be present as an object, ensuring the frontend select widget can get enumOptions.
 	if !strings.Contains(jsonStr, `"enum":["ExternalSource","SimaticML","SimaticSD"]`) {
-		// 字段顺序可能被 JSON.Marshal 保留（RawMessage 原样），enum 数组也应原样。
-		t.Errorf("sclFormat enum 数组未在序列化结果中按原样出现，可能影响前端 select 渲染")
+		// Field order may be preserved by JSON.Marshal (RawMessage as-is); the enum array should also appear as-is.
+		t.Errorf("sclFormat enum array did not appear as-is in the serialized result; this may affect frontend select rendering")
 	}
 }
 
@@ -124,8 +124,8 @@ func trunc(s string, n int) string {
 	return s[:n] + "..."
 }
 
-// propertyOrderFromBytes 用 json.Decoder Token 流从 schema 字节里按出现顺序
-// 提取 properties 下的字段名，不经过 map（避免字母序）。
+// propertyOrderFromBytes uses a json.Decoder token stream to extract the field names under
+// properties from the schema bytes in order of appearance, without going through a map (avoiding alphabetical order).
 func propertyOrderFromBytes(t *testing.T, schemaJSON []byte) []string {
 	t.Helper()
 	dec := json.NewDecoder(strings.NewReader(string(schemaJSON)))
@@ -134,7 +134,7 @@ func propertyOrderFromBytes(t *testing.T, schemaJSON []byte) []string {
 		t.Fatalf("first token: %v", err)
 	}
 	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		t.Fatalf("schema 顶层不是对象: %v", tok)
+		t.Fatalf("schema top level is not an object: %v", tok)
 	}
 	for {
 		key, err := dec.Token()
@@ -152,7 +152,7 @@ func propertyOrderFromBytes(t *testing.T, schemaJSON []byte) []string {
 			}
 			d, ok := tt.(json.Delim)
 			if !ok || d != '{' {
-				t.Fatalf("properties 不是对象: %v", tt)
+				t.Fatalf("properties is not an object: %v", tt)
 			}
 			var order []string
 			for {
@@ -171,7 +171,7 @@ func propertyOrderFromBytes(t *testing.T, schemaJSON []byte) []string {
 				}
 			}
 		}
-		// 跳过非 properties 字段的值。
+		// Skip values of fields other than properties.
 		var v any
 		if err := dec.Decode(&v); err != nil {
 			t.Fatalf("skip value: %v", err)
@@ -179,4 +179,4 @@ func propertyOrderFromBytes(t *testing.T, schemaJSON []byte) []string {
 	}
 }
 
-// 避免未使用导入报错。
+// Avoid unused import errors.

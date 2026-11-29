@@ -1,47 +1,55 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook } from '@testing-library/react'
 import { useWailsEvent } from './useWailsEvent'
 
-function createMockRuntime() {
-  const handlers: Record<string, Array<(...args: any[]) => void>> = {}
-  return {
-    EventsOn: vi.fn((event: string, handler: (...args: any[]) => void) => {
-      if (!handlers[event]) handlers[event] = []
-      handlers[event].push(handler)
-    }),
-    EventsOff: vi.fn((event: string, handler?: (...args: any[]) => void) => {
-      if (handler && handlers[event]) {
-        handlers[event] = handlers[event].filter((h) => h !== handler)
-      } else if (!handler) {
-        delete handlers[event]
-      }
-    }),
-    emit(event: string, data: any) {
-      if (handlers[event]) {
-        handlers[event].forEach((h) => h(data))
-      }
-    },
+// Wails v3: events go through Events.On from @wailsio/runtime, so mock that module.
+// On returns an unsubscribe function; the callback receives an object shaped like WailsEvent (data on .data).
+const onHandlers: Record<string, Array<(event: { name: string; data: any }) => void>> = {}
+const onMock = vi.fn((eventName: string, callback: (event: { name: string; data: any }) => void) => {
+  if (!onHandlers[eventName]) onHandlers[eventName] = []
+  onHandlers[eventName].push(callback)
+  return () => {
+    onHandlers[eventName] = onHandlers[eventName].filter((h) => h !== callback)
   }
+})
+
+vi.mock('@wailsio/runtime', () => ({
+  Events: {
+    On: (...args: any[]) => onMock(...(args as [string, any])),
+    Emit: vi.fn(),
+  },
+}))
+
+// Simulate the Go side app.Event.Emit(name, payload) → JS receives {name, data: payload}
+function emitEvent(name: string, data: any) {
+  onHandlers[name]?.forEach((h) => h({ name, data }))
 }
 
 describe('useWailsEvent', () => {
-  let runtime: ReturnType<typeof createMockRuntime>
-
   beforeEach(() => {
-    runtime = createMockRuntime()
-    ;(window as any).runtime = runtime
-    delete (window as any).wails
+    vi.clearAllMocks()
+    for (const key of Object.keys(onHandlers)) {
+      delete onHandlers[key]
+    }
   })
 
-  it('calls handler when event is emitted', () => {
+  it('calls handler with unwrapped event data when event is emitted', () => {
     const handler = vi.fn()
 
     renderHook(() => useWailsEvent('test:event', handler))
 
-    runtime.emit('test:event', { value: 42 })
+    emitEvent('test:event', { value: 42 })
 
     expect(handler).toHaveBeenCalledTimes(1)
     expect(handler).toHaveBeenCalledWith({ value: 42 })
+  })
+
+  it('subscribes via Events.On and passes event name', () => {
+    const handler = vi.fn()
+
+    renderHook(() => useWailsEvent('other:event', handler))
+
+    expect(onMock).toHaveBeenCalledWith('other:event', expect.any(Function))
   })
 
   it('unsubscribes only the specific handler on unmount', () => {
@@ -53,32 +61,14 @@ describe('useWailsEvent', () => {
     )
     renderHook(() => useWailsEvent('test:event', handlerB))
 
-    runtime.emit('test:event', {})
+    emitEvent('test:event', {})
     expect(handlerA).toHaveBeenCalledTimes(1)
     expect(handlerB).toHaveBeenCalledTimes(1)
 
     unmountA()
 
-    runtime.emit('test:event', {})
+    emitEvent('test:event', {})
     expect(handlerA).toHaveBeenCalledTimes(1)
     expect(handlerB).toHaveBeenCalledTimes(2)
-
-    expect(runtime.EventsOff).toHaveBeenCalledWith(
-      'test:event',
-      expect.any(Function),
-    )
-  })
-
-  it('does not crash when runtime is not available', () => {
-    ;(window as any).runtime = undefined
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    const handler = vi.fn()
-    expect(() =>
-      renderHook(() => useWailsEvent('test:event', handler)),
-    ).not.toThrow()
-
-    expect(warnSpy).toHaveBeenCalled()
-    warnSpy.mockRestore()
   })
 })

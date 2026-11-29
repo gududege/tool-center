@@ -1,0 +1,218 @@
+name: Auto Release
+
+# The version has a single source of truth: `info.version` in build/config.yml.
+# After this file changes on main, if `v<version>` has no GitHub Release yet,
+# build and publish all platform artifacts; otherwise skip the remaining jobs (idempotent).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - build/config.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release-version
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.27'
+  NODE_VERSION: '24.22'
+
+jobs:
+  check:
+    name: Check release for version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      exists: ${{ steps.release.outputs.exists }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read version from build/config.yml
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(bash .github/scripts/read-version.sh)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Detected version: $VERSION"
+
+      - name: Check GitHub release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+
+          # Accept both `v<version>` and `<version>` release naming.
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1 \
+             || gh release view "$VERSION" --json tagName >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release for $TAG already exists — skipping build."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No release for $TAG — build and publish."
+          fi
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: check
+    if: needs.check.outputs.exists == 'false'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows/amd64
+            goos: windows
+            goarch: amd64
+            artifact: cli-tool-center-windows-amd64
+            package: zip
+
+          - os: ubuntu-latest
+            platform: linux/amd64
+            goos: linux
+            goarch: amd64
+            artifact: cli-tool-center-linux-amd64
+            package: tar.gz
+
+          - os: macos-latest
+            platform: darwin/arm64
+            goos: darwin
+            goarch: arm64
+            artifact: cli-tool-center-darwin-arm64
+            package: zip
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      # wails3 build runs the full pipeline: TypeScript bindings, frontend build,
+      # icon/syso generation and the production Go build (output: bin/).
+      - name: 'Build (wails3: bindings + frontend + go build)'
+        shell: bash
+        run: |
+          wails3 build GOOS=${{ matrix.goos }} ARCH=${{ matrix.goarch }} EXTRA_LDFLAGS="-X main.commit=${{ github.sha }}"
+
+      - name: Stage platform plugins and docs
+        shell: bash
+        run: |
+          platform_dir=$(echo "${{ matrix.platform }}" | tr '/' '-')
+          mkdir -p bin/plugins
+          cp -r "plugins/${platform_dir}/." bin/plugins/
+          cp "plugins/plugin.schema.json" bin/plugins/
+          cp -r docs bin/
+
+      - name: Install UPX (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y upx
+
+      - name: Install UPX (Windows)
+        if: runner.os == 'Windows'
+        run: choco install upx --no-progress
+
+      - name: Compress binary with UPX
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          binary_name="cli-tool-center"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            binary_name="cli-tool-center.exe"
+          fi
+          upx "bin/${binary_name}"
+
+      - name: Package artifact (Windows)
+        if: matrix.package == 'zip' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            (Resolve-Path bin).Path,
+            "dist/${{ matrix.artifact }}.zip",
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $false
+          )
+
+      - name: Package artifact (macOS)
+        if: matrix.package == 'zip' && runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          ditto -c -k bin dist/${{ matrix.artifact }}.zip
+
+      - name: Package artifact (Linux)
+        if: matrix.package == 'tar.gz'
+        run: |
+          mkdir -p dist
+          tar -czf dist/${{ matrix.artifact }}.tar.gz -C bin .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: [check, build]
+    if: needs.check.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: cli-tool-center-*
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lah dist
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
+          tag_name: ${{ needs.check.outputs.tag }}
+          # Anchor the release to the triggering main commit; the tag may be created
+          # by the release itself or concurrently by Auto Tag.
+          target_commitish: ${{ github.sha }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
