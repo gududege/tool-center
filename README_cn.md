@@ -87,6 +87,7 @@ main.go           ← Wails 入口
 - [Node.js 24.22+](https://nodejs.org/)
 - [wails3 CLI](https://wails.io/docs/gettingstarted/installation)：`go install github.com/wailsapp/wails/v3/cmd/wails3@latest`
 - [Task](https://taskfile.dev)（wails3 内置 task 运行器，也可单独安装）
+- 仅 Linux：GTK4 + WebKitGTK 6.0 开发包（`libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev`），Wails v3 默认基于 GTK4 构建。
 
 ### 安装依赖
 

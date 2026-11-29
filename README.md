@@ -87,6 +87,7 @@ main.go           ← Wails entry point
 - [Node.js 24.22+](https://nodejs.org/)
 - [wails3 CLI](https://wails.io/docs/gettingstarted/installation): `go install github.com/wailsapp/wails/v3/cmd/wails3@latest`
 - [Task](https://taskfile.dev) (bundled with wails3, or install separately)
+- Linux only: GTK4 + WebKitGTK 6.0 development packages (`libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev`) — Wails v3 builds against GTK4 by default.
 
 ### Install dependencies
 

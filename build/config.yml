@@ -14,9 +14,8 @@ info:
   version: "0.0.4"
   # Repository URL (shown on the About page; read by appinfo_service.go via //go:embed)
   githubRepo: "https://github.com/gududege/tool-center"
-  # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
-  #                               # Should match the name of your .icon file without the extension
-  #                               # If not set and Assets.car exists, defaults to "appicon"
+  # macOS uses build/darwin/icons.icns (generated from appicon.png). This project
+  # ships no Icon Composer `.icon` bundle / Assets.car, so cfBundleIconName is not set.
 
 # iOS build configuration (uncomment to customise iOS project generation)
 # Note: Keys under `ios` OVERRIDE values under `info` when set.
