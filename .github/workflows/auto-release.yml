@@ -150,7 +150,8 @@ jobs:
 
       - name: Install UPX (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y upx
+        # Ubuntu packages UPX as `upx-ucl`; it still installs the `upx` binary.
+        run: sudo apt-get install -y upx-ucl
 
       - name: Install UPX (Windows)
         if: runner.os == 'Windows'
