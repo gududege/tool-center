@@ -2,8 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/plugin.schema.json",
   "title": "CLI Tool Center Plugin",
-  "description": "Schema for the plugin main configuration file. Every plugin directory must contain a plugin.json that validates against this schema.",
+  "description": "Schema for the plugin configuration file. Every plugin directory must contain a single plugin.json that validates against this schema; the form schema and layout are embedded in it.",
   "type": "object",
+  "additionalProperties": false,
   "required": [
     "schemaVersion",
     "id",
@@ -12,14 +13,10 @@
     "execution"
   ],
   "properties": {
-    "$schema": {
-      "type": "string",
-      "description": "Path to this schema; used for IDE hints and validation only."
-    },
     "schemaVersion": {
       "type": "string",
-      "description": "Plugin specification version, currently fixed at 1.0.",
-      "enum": ["1.0"]
+      "description": "Plugin specification version, currently fixed at 2.0.",
+      "enum": ["2.0"]
     },
     "id": {
       "type": "string",
@@ -46,21 +43,10 @@
       "type": "string",
       "description": "Plugin version, SemVer recommended."
     },
-    "author": {
-      "type": "string",
-      "description": "Plugin author."
-    },
-    "homepage": {
-      "type": "string",
-      "description": "Plugin homepage or repository URL (optional)."
-    },
-    "icon": {
-      "type": "string",
-      "description": "Icon path relative to the plugin directory; svg / png / ico supported."
-    },
     "navigation": {
       "type": "object",
       "description": "Placement of the plugin in the sidebar navigation tree.",
+      "additionalProperties": false,
       "required": ["group"],
       "properties": {
         "group": {
@@ -77,32 +63,13 @@
           "items": {
             "type": "string"
           }
-        },
-        "order": {
-          "type": "integer",
-          "description": "Sort order within the same group; lower values come first.",
-          "default": 0
-        }
-      }
-    },
-    "form": {
-      "type": "object",
-      "description": "Form definition.",
-      "required": ["schema"],
-      "properties": {
-        "schema": {
-          "type": "string",
-          "description": "Path to schema.json, relative to the plugin directory."
-        },
-        "uischema": {
-          "type": "string",
-          "description": "Path to uischema.json, relative to the plugin directory (optional)."
         }
       }
     },
     "execution": {
       "type": "object",
       "description": "CLI execution configuration.",
+      "additionalProperties": false,
       "required": ["target"],
       "properties": {
         "target": {
@@ -135,23 +102,20 @@
         }
       }
     },
-    "output": {
+    "form": {
       "type": "object",
-      "description": "Output configuration (optional).",
+      "description": "Inline form definition: the field schema and the layout, embedded directly (optional).",
+      "additionalProperties": false,
+      "required": ["schema"],
       "properties": {
-        "type": {
-          "type": "string",
-          "enum": ["text", "json", "structured"],
-          "default": "text",
-          "description": "Output type hint."
+        "schema": {
+          "type": "object",
+          "description": "JSON Schema (draft 2020-12) describing the form fields, embedded inline."
+        },
+        "uischema": {
+          "type": "object",
+          "description": "JSON Forms layout (VerticalLayout / Group / Control) for the form, embedded inline (optional)."
         }
-      }
-    },
-    "capabilities": {
-      "type": "array",
-      "description": "Capability tags (optional).",
-      "items": {
-        "type": "string"
       }
     }
   },
@@ -159,11 +123,12 @@
     "parameter": {
       "type": "object",
       "description": "Mapping from one form field to CLI arguments.",
+      "additionalProperties": false,
       "required": ["field", "kind"],
       "properties": {
         "field": {
           "type": "string",
-          "description": "Field name from schema.json."
+          "description": "Field name defined in form.schema.properties."
         },
         "kind": {
           "type": "string",
@@ -198,10 +163,6 @@
         "separator": {
           "type": "string",
           "description": "Separator for join/equals styles; defaults to a comma."
-        },
-        "order": {
-          "type": "integer",
-          "description": "Argument output order (optional); defaults to definition order."
         }
       }
     }

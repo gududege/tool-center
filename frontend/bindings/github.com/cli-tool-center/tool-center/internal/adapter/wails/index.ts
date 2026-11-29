@@ -28,6 +28,8 @@ export type {
     ParameterMappingDto,
     PluginDto,
     PluginHistoryEntryDto,
+    PluginListDto,
+    PluginLoadIssueDto,
     PluginMetadataDto,
     PluginSummaryDto,
     ReloadPluginsResponse,

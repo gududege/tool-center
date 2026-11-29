@@ -2,16 +2,26 @@ package wails
 
 import "encoding/json"
 
-// PluginSummaryDto is a plugin summary DTO
+// PluginListDto is the payload of GetPlugins: the plugins that loaded plus the issues met while scanning.
+type PluginListDto struct {
+	Plugins []PluginSummaryDto    `json:"plugins"`
+	Issues  []PluginLoadIssueDto `json:"issues"`
+}
+
+// PluginLoadIssueDto describes something that happened to one plugin during the scan.
+type PluginLoadIssueDto struct {
+	Plugin string `json:"plugin"`
+	// Severity is "error" when the plugin was skipped, "warning" when it loaded but needs attention.
+	Severity string `json:"severity"`
+	Reason   string `json:"reason"`
+}
+
+// PluginSummaryDto is a plugin summary DTO, carrying only what the navigation tree renders.
 type PluginSummaryDto struct {
-	ID            string        `json:"id"`
-	Name          string        `json:"name"`
-	NameCn        string        `json:"name_cn,omitempty"`
-	Description   string        `json:"description,omitempty"`
-	DescriptionCn string        `json:"description_cn,omitempty"`
-	Version       string        `json:"version,omitempty"`
-	Icon          string        `json:"icon,omitempty"`
-	Navigation    NavigationDto `json:"navigation"`
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	NameCn     string        `json:"name_cn,omitempty"`
+	Navigation NavigationDto `json:"navigation"`
 }
 
 // PluginDto is the full plugin DTO
@@ -30,15 +40,12 @@ type PluginMetadataDto struct {
 	Description   string `json:"description,omitempty"`
 	DescriptionCn string `json:"description_cn,omitempty"`
 	Version       string `json:"version,omitempty"`
-	Author        string `json:"author,omitempty"`
-	Icon          string `json:"icon,omitempty"`
 }
 
 // NavigationDto is the navigation DTO
 type NavigationDto struct {
 	Group   []string `json:"group"`
 	GroupCn []string `json:"group_cn,omitempty"`
-	Order   int      `json:"order"`
 }
 
 // FormDefinitionDto is the form definition DTO

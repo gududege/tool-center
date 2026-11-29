@@ -13,7 +13,8 @@
 ## 功能
 
 - **插件化架构**：在插件目录中放置插件即可加载，无需重新编译主程序；侧栏刷新按钮可热重载插件列表。
-- **JSON Schema 驱动表单**：通过 `schema.json` + `uischema.json` 自动生成参数配置界面。
+- **JSON Schema 驱动表单**：单个 `plugin.json` 内嵌字段 schema 与布局，自动生成参数配置界面。
+- **加载期校验**：每个 `plugin.json` 都按内置的插件 schema 校验；配置有误的插件会被跳过并在角落弹出提示，不影响其它插件。
 - **CLI 参数映射**：支持 argument、option、switch、bool-option、dual-switch、option-array 等多种参数类型。
 - **任务管理**：支持多任务并发执行，任务与 Tab 解耦。
 - **历史参数**：表单校验通过后自动保存到插件目录的 `history.json`，最多保留最近 5 次。
@@ -131,24 +132,24 @@ npm run build
 
 ## 插件开发
 
-每个插件是一个独立目录，包含 `plugin.json`、`schema.json`、`uischema.json` 和可执行文件。
+每个插件是一个独立目录，包含一个 `plugin.json` 和可执行文件。`plugin.json` 里同时放着元数据、表单定义（字段 schema 与布局，内嵌）以及 CLI 参数映射。2.0 清单使用 `"schemaVersion": "2.0"`，`execution` 排在 `form` 之前，并拒绝已移除的 `author`、`homepage`、`icon`、`output`、`capabilities` 和 `navigation.order`。表单表头来自顶层 `name` / `description`，不要在 `form.schema` 根上重复写 `title` / `description`。
 
 仓库内按平台存放，发布时会把对应平台的插件复制到可执行文件旁的 `plugins/`：
 
 ```text
 plugins/
-├── plugin.schema.json
+├── plugin.schema.json        # 开发期契约；编译进二进制，不随包分发
 ├── windows-amd64/my-tool/
 │   ├── plugin.json
-│   ├── schema.json
-│   ├── uischema.json
 │   ├── my-tool.exe
 │   └── my-tool.ps1
 ├── linux-amd64/my-tool/       # Linux 跨平台
 └── darwin-arm64/my-tool/      # macOS 跨平台
 ```
 
-运行时会扫描**插件目录的一级子目录**。默认 `./plugins`（相对进程工作目录）；从仓库根直接运行时请在 Settings → Plugins 里改为 `./plugins/windows-amd64`（按平台调整）。新增或修改插件后点击侧栏刷新按钮即可重新加载。
+运行时会**递归**遍历插件目录，找到的每个 `plugin.json` 就是一个插件，中间目录层级无关紧要。默认 `./plugins`（相对进程工作目录）。在本仓库请指向 `./plugins/<platform>`（例如 `./plugins/windows-amd64`），不要指向 `./plugins`：各平台副本共用插件 id，扫描根目录会同时加载其他平台，后扫描到的定义会覆盖先前的（每次覆盖都会弹提示）。新增或修改插件后点击侧栏刷新按钮即可重新加载。
+
+每个 `plugin.json` 在加载时都会按 `plugin.schema.json` 校验——该文件被编译进二进制，不属于发布内容。校验失败的插件会被跳过，并在右下角提示 `插件 <名字> 加载失败`，其余插件照常工作。从 `bin/` 运行时读取的是暂存的 `bin/plugins` 副本；修改清单后需要重新复制当前平台目录（release 打包会自动处理）。
 
 参考文档：
 

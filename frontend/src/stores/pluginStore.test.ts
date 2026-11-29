@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { usePluginStore } from './pluginStore'
 import { pluginApi } from '../services/pluginApi'
+import { toast } from 'sonner'
 
 vi.mock('../services/pluginApi', () => ({
   pluginApi: {
@@ -11,18 +12,20 @@ vi.mock('../services/pluginApi', () => ({
   },
 }))
 
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+}))
+
 const mockPlugins = [
   {
     id: 'tia-export',
     name: 'TIA Portal Export',
-    description: 'Export content from Siemens TIA Portal projects',
-    version: '1.0.0',
-    navigation: { group: ['Industrial Automation', 'TIA Portal'], order: 1 },
+    navigation: { group: ['Industrial Automation', 'TIA Portal'] },
   },
   {
     id: 'other-plugin',
     name: 'Other Tool',
-    navigation: { group: ['Utilities'], order: 2 },
+    navigation: { group: ['Utilities'] },
   },
 ]
 
@@ -48,7 +51,7 @@ describe('pluginStore', () => {
   })
 
   it('fetchPlugins loads plugins into state', async () => {
-    vi.mocked(pluginApi.getPlugins).mockResolvedValue(mockPlugins)
+    vi.mocked(pluginApi.getPlugins).mockResolvedValue({ plugins: mockPlugins, issues: [] })
 
     await usePluginStore.getState().fetchPlugins()
 
@@ -60,9 +63,54 @@ describe('pluginStore', () => {
     expect(state.error).toBeNull()
   })
 
+  it('fetchPlugins reports every skipped plugin as an error toast', async () => {
+    vi.mocked(pluginApi.getPlugins).mockResolvedValue({
+      plugins: [],
+      issues: [
+        { plugin: 'tcping', severity: 'error', reason: "/schemaVersion: value must be '2.0'" },
+        { plugin: 'broken', severity: 'error', reason: '/form/schema: got string, want object' },
+      ],
+    })
+
+    await usePluginStore.getState().fetchPlugins()
+
+    expect(toast.error).toHaveBeenCalledTimes(2)
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toContain('tcping')
+    expect(vi.mocked(toast.error).mock.calls[0][1]).toMatchObject({
+      description: "/schemaVersion: value must be '2.0'",
+    })
+    expect(vi.mocked(toast.error).mock.calls[1][0]).toContain('broken')
+  })
+
+  it('fetchPlugins reports an overwritten id as a warning toast', async () => {
+    vi.mocked(pluginApi.getPlugins).mockResolvedValue({
+      plugins: mockPlugins,
+      issues: [
+        {
+          plugin: 'tcping',
+          severity: 'warning',
+          reason: 'windows-amd64/tcping/plugin.json replaced linux-amd64/tcping/plugin.json',
+        },
+      ],
+    })
+
+    await usePluginStore.getState().fetchPlugins()
+
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.warning).mock.calls[0][0]).toContain('tcping')
+    expect(vi.mocked(toast.warning).mock.calls[0][1]).toMatchObject({
+      description: 'windows-amd64/tcping/plugin.json replaced linux-amd64/tcping/plugin.json',
+    })
+  })
+
   it('fetchPlugins sets loading state correctly', async () => {
     vi.mocked(pluginApi.getPlugins).mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve(mockPlugins), 50)),
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ plugins: mockPlugins, issues: [] }), 50),
+        ),
     )
 
     const fetchPromise = usePluginStore.getState().fetchPlugins()
@@ -88,7 +136,7 @@ describe('pluginStore', () => {
   })
 
   it('fetchPlugins handles empty API response', async () => {
-    vi.mocked(pluginApi.getPlugins).mockResolvedValue([])
+    vi.mocked(pluginApi.getPlugins).mockResolvedValue({ plugins: [], issues: [] })
 
     await usePluginStore.getState().fetchPlugins()
 

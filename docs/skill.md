@@ -1,7 +1,7 @@
 # Plugin Authoring Skill
 
 **Project:** CLI Tool Center
-**Version:** 1.1
+**Version:** 2.0
 **Last Updated:** 2026-11-29
 
 ---
@@ -10,16 +10,16 @@
 
 ```text
 plugins/<platform>/<plugin-id>/
-├── plugin.json
-├── schema.json
-├── uischema.json
+├── plugin.json          (metadata + form definition + CLI mapping)
 ├── <executable>
 └── README.md
 ```
 
 `<platform>` is one of `windows-amd64`, `linux-amd64`, `darwin-arm64` in this repository.
-At runtime the app scans the **direct subdirectories** of the configured plugin directory,
-so a packaged build ships `plugins/<plugin-id>/` (no platform level) next to the executable.
+At runtime the app walks the configured plugin directory **recursively** and loads every
+`plugin.json` it finds, so the nesting in between is free-form; a packaged build ships
+`plugins/<plugin-id>/` (no platform level) next to the executable. Plugin ids must be unique
+across the whole tree — the last definition scanned wins and every overwrite shows a warning toast.
 Set the directory under **Settings → Plugins** (default `./plugins`, relative to the working
 directory); the sidebar reload button reloads the plugin list without restarting the app.
 
@@ -29,24 +29,16 @@ directory); the sidebar reload button reloads the plugin list without restarting
 
 ```json
 {
-  "$schema": "../../plugin.schema.json",
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "id": "<plugin-id>",
   "name": "<English Name>",
   "name_cn": "<中文名>",
   "description": "...",
   "description_cn": "...",
   "version": "1.0.0",
-  "author": "...",
-  "homepage": "...",
   "navigation": {
     "group": ["Group", "Subgroup"],
-    "group_cn": ["分组", "子分组"],
-    "order": 1
-  },
-  "form": {
-    "schema": "schema.json",
-    "uischema": "uischema.json"
+    "group_cn": ["分组", "子分组"]
   },
   "execution": {
     "target": "<executable>",
@@ -54,13 +46,24 @@ directory); the sidebar reload button reloads the plugin list without restarting
     "workingDirectory": ".",
     "environment": { "LOG_LEVEL": "info" },
     "parameters": []
+  },
+  "form": {
+    "schema": { "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": {} },
+    "uischema": { "type": "VerticalLayout", "elements": [] }
   }
 }
 ```
 
+- `schemaVersion` must be exactly `"2.0"`; there is **no** root `$schema` key.
+- The form lives **inside** `plugin.json` as two objects (`form.schema`, `form.uischema`), not as paths to sibling files.
+- `form` itself is optional (a plugin with no parameters), as is `form.uischema`.
 - `id` must be globally unique (`a-zA-Z0-9._-`) and matches the directory name by convention.
+- Canonical key order is `schemaVersion`, `id`, `name`, `name_cn`, `description`, `description_cn`, `version`, `navigation`, `execution`, `form` — `execution` comes before `form`.
+- Removed in 2.0: `author`, `homepage`, `icon`, `output`, `capabilities` and `navigation.order`; they are unknown keys and make the plugin fail to load.
 - `runner` is one of `binary` (default), `cmd`, `bat`, `powershell`, `sh`, `python`, `nodejs`.
 - Localized fields (`name_cn`, `description_cn`, `group_cn`, `title_cn`, ...) are used when the UI language is Chinese.
+- Unknown keys are rejected: the file is validated against `plugins/plugin.schema.json`, which is compiled into the binary.
+- The top-level `name` / `description` is the only form header; do not repeat `title` / `description` at the root of `form.schema`.
 
 ---
 
@@ -116,7 +119,10 @@ directory); the sidebar reload button reloads the plugin list without restarting
 
 ---
 
-## 5. schema.json quick reference
+## 5. form.schema quick reference
+
+Paste this object as the value of `form.schema`. The `$schema` line declares the dialect and is
+required: the schema is validated against the 2020-12 meta-schema at load time.
 
 ```json
 {
@@ -158,7 +164,10 @@ directory); the sidebar reload button reloads the plugin list without restarting
 
 ---
 
-## 6. uischema.json template
+## 6. form.uischema template
+
+Paste this object as the value of `form.uischema` (optional: without it, fields render in
+`properties` order).
 
 **Every field must live inside a Group** (single-field groups included), otherwise it is
 rendered after all groups.
@@ -201,7 +210,7 @@ npm run test
 npm run build
 
 # Regenerate Wails bindings (after changing the Go API)
-wails3 generate bindings -ts
+wails3 generate bindings -ts -i
 ```
 
 ---
@@ -209,8 +218,11 @@ wails3 generate bindings -ts
 ## 8. Pitfall checklist
 
 - `id` must be globally unique and may only use `a-zA-Z0-9._-`.
-- `schema.json` must declare `$schema: https://json-schema.org/draft/2020-12/schema`.
-- `uischema.json` uses the JSON Forms format with `scope: "#/properties/<field>"`.
+- `schemaVersion` must be `"2.0"`; the 1.0 layout (separate `schema.json` / `uischema.json` files referenced by path) is rejected at load time.
+- There is no root `$schema` key in `plugin.json`; only the inner `form.schema` declares `$schema: https://json-schema.org/draft/2020-12/schema`.
+- Unknown keys are rejected, so a typo like `exectuion` makes the plugin fail to load instead of being ignored.
+- A plugin that fails validation is skipped and reported as `plugin: <name> load failure` in the bottom-right corner; the reason carries the JSON pointer (e.g. `/form/schema: got string, want object`).
+- `form.uischema` uses the JSON Forms format with `scope: "#/properties/<field>"`; a scope that matches no property only logs a warning.
 - Local pickers use `options.folderPicker` / `options.filePicker` / `options.saveFilePicker`, not `format`.
 - Generic widgets use `options.widget`, not `options.format`.
 - A `switch` emits nothing when false; use `bool-option` or `dual-switch` when an explicit false must be passed.

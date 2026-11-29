@@ -5,14 +5,24 @@
 
 // --- Plugin ---
 
+/** "error" means the plugin was skipped, "warning" means it loaded but needs attention. */
+export type PluginLoadIssueSeverity = 'error' | 'warning'
+
+export interface PluginLoadIssueDto {
+  plugin: string
+  severity: PluginLoadIssueSeverity
+  reason: string
+}
+
+export interface PluginListDto {
+  plugins: PluginSummaryDto[]
+  issues: PluginLoadIssueDto[]
+}
+
 export interface PluginSummaryDto {
   id: string
   name: string
   name_cn?: string
-  description?: string
-  description_cn?: string
-  version?: string
-  icon?: string
   navigation: NavigationDto
 }
 
@@ -30,14 +40,11 @@ export interface PluginMetadataDto {
   description?: string
   description_cn?: string
   version?: string
-  author?: string
-  icon?: string
 }
 
 export interface NavigationDto {
   group: string[]
   group_cn?: string[]
-  order: number
 }
 
 export interface FormDefinitionDto {

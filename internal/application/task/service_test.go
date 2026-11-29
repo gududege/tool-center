@@ -149,7 +149,7 @@ func newStubPlugin() *plugin.Plugin {
 			ID:   "test-plugin",
 			Name: "Test Plugin",
 		},
-		Navigation: plugin.Navigation{Group: []string{"Test"}, Order: 1},
+		Navigation: plugin.Navigation{Group: []string{"Test"}},
 		Execution: plugin.ExecutionDefinition{
 			Target: "echo",
 			Runner: "binary",

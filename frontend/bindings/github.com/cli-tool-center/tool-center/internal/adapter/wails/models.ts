@@ -76,7 +76,6 @@ export interface FormDefinitionDto {
 export interface NavigationDto {
     "group": string[] | null;
     "group_cn"?: string[] | null;
-    "order": number;
 }
 
 /**
@@ -124,6 +123,27 @@ export interface PluginHistoryEntryDto {
 }
 
 /**
+ * PluginListDto is the payload of GetPlugins: the plugins that loaded plus the issues met while scanning.
+ */
+export interface PluginListDto {
+    "plugins": PluginSummaryDto[] | null;
+    "issues": PluginLoadIssueDto[] | null;
+}
+
+/**
+ * PluginLoadIssueDto describes something that happened to one plugin during the scan.
+ */
+export interface PluginLoadIssueDto {
+    "plugin": string;
+
+    /**
+     * Severity is "error" when the plugin was skipped, "warning" when it loaded but needs attention.
+     */
+    "severity": string;
+    "reason": string;
+}
+
+/**
  * PluginMetadataDto is the plugin metadata DTO
  */
 export interface PluginMetadataDto {
@@ -133,21 +153,15 @@ export interface PluginMetadataDto {
     "description"?: string;
     "description_cn"?: string;
     "version"?: string;
-    "author"?: string;
-    "icon"?: string;
 }
 
 /**
- * PluginSummaryDto is a plugin summary DTO
+ * PluginSummaryDto is a plugin summary DTO, carrying only what the navigation tree renders.
  */
 export interface PluginSummaryDto {
     "id": string;
     "name": string;
     "name_cn"?: string;
-    "description"?: string;
-    "description_cn"?: string;
-    "version"?: string;
-    "icon"?: string;
     "navigation": NavigationDto;
 }
 

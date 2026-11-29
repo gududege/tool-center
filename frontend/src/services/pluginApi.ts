@@ -11,7 +11,7 @@
 
 import * as backend from '@bindings/pluginapi'
 import type {
-  PluginSummaryDto,
+  PluginListDto,
   PluginDto,
   ReloadPluginsResponse,
   ValidationResultDto,
@@ -19,8 +19,8 @@ import type {
 } from '../types'
 
 export const pluginApi = {
-  async getPlugins(): Promise<PluginSummaryDto[]> {
-    return (await backend.GetPlugins()) as PluginSummaryDto[]
+  async getPlugins(): Promise<PluginListDto> {
+    return (await backend.GetPlugins()) as PluginListDto
   },
 
   async getPlugin(pluginId: string): Promise<PluginDto> {

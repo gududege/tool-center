@@ -23,6 +23,8 @@
   "form.error_load": "加载插件失败",
   "form.error_run": "运行插件失败",
   "toast.run_started": "任务已启动",
+  "toast.plugin_load_failed": "插件 {name} 加载失败",
+  "toast.plugin_overwritten": "插件 {name} 已被覆盖",
   "toast.history_save_failed": "保存历史失败",
   "toast.import_invalid": "JSON 文件无效",
   "form.select_directory": "选择目录...",

@@ -2,6 +2,7 @@ package wails
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,15 +25,29 @@ type callbackMessage struct {
 // loadTiaExport loads the real tia-export plugin and returns the full domain Plugin.
 func loadTiaExport(t *testing.T) *domainPlugin.Plugin {
 	t.Helper()
-	// The tia-export directory is relative to the repository root. go test's working directory is the package directory.
+	// The plugins directory is relative to the repository root. go test's working directory is the package directory.
 	dir, err := filepath.Abs(filepath.Join("..", "..", "..", "plugins", "windows-amd64"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	loader := filesystem.NewLoader()
-	plugins, err := loader.Load(dir)
+	schemaPath, err := filepath.Abs(filepath.Join("..", "..", "..", "plugins", "plugin.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := os.ReadFile(schemaPath)
+	if err != nil {
+		t.Fatalf("read plugin.schema.json: %v", err)
+	}
+	loader, err := filesystem.NewLoader(schema)
+	if err != nil {
+		t.Fatalf("new loader: %v", err)
+	}
+	plugins, issues, err := loader.Load(dir)
 	if err != nil {
 		t.Fatalf("load plugins: %v", err)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("real plugins reported issues: %v", issues)
 	}
 	for _, p := range plugins {
 		if p.Metadata.ID == "tia-export" {
@@ -46,7 +61,7 @@ func loadTiaExport(t *testing.T) *domainPlugin.Plugin {
 // TestPluginDto_RawMessageSurvivesWailsMarshal verifies end-to-end serialization:
 // pluginToFull -> *PluginDto placed into callbackMessage.Result(interface{}) -> json.Marshal;
 // in the resulting JSON, form.schema must be a nested object (not a base64 string),
-// and the properties field order must be indir, outdir, exportMode, ... (matching schema.json).
+// and the properties field order must be indir, outdir, exportMode, ... (matching plugin.json).
 func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 	p := loadTiaExport(t)
 	dto := pluginToFull(p)
@@ -60,7 +75,7 @@ func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 	jsonStr := string(out)
 
 	// 1) schema must be an object, not a base64 string. base64 contains only A-Za-z0-9+/=,
-	//    while an object starts with {"$schema":... or {"type":... . schema.json has a $schema field,
+	//    while an object starts with {"$schema":... or {"type":... . form.schema carries a $schema field,
 	//    so look for the properties object header here.
 	schemaObjIdx := strings.Index(jsonStr, `"schema":{"$schema":`)
 	if schemaObjIdx < 0 {
@@ -79,7 +94,7 @@ func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 		t.Fatalf("schema object not found in result JSON. First 400 characters of the full fragment: %s", trunc(jsonStr, 400))
 	}
 
-	// 2) properties field order must preserve the order defined in schema.json.
+	// 2) properties field order must preserve the order defined in plugin.json.
 	//    Use a json.Decoder token stream to extract the properties key order from the schema sub-object,
 	//    without going through a map (maps sort alphabetically).
 	//    First extract the outer callbackMessage.result.form.schema.

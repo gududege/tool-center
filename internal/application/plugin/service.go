@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/cli-tool-center/tool-center/internal/domain/events"
@@ -17,7 +18,7 @@ import (
 
 // PluginLoader is the plugin loader interface
 type PluginLoader interface {
-	Load(dir string) ([]*plugin.Plugin, error)
+	Load(dir string) ([]*plugin.Plugin, []plugin.LoadIssue, error)
 }
 
 // ParameterBuilder is the parameter builder interface
@@ -31,6 +32,10 @@ type Service struct {
 	loader   PluginLoader
 	eventBus events.Bus
 	cfg      *settings.Settings
+
+	// loadIssues holds what happened during the last scan (skipped plugins, overwritten ids) so the UI can report it.
+	loadIssuesMu sync.RWMutex
+	loadIssues   []plugin.LoadIssue
 }
 
 // NewService creates the plugin service
@@ -46,10 +51,12 @@ func NewService(repo plugin.PluginRepository, loader PluginLoader, eventBus even
 // LoadPlugins scans and loads all plugins
 func (s *Service) LoadPlugins() error {
 	dir := s.cfg.PluginDirectory
-	plugins, err := s.loader.Load(dir)
+	plugins, issues, err := s.loader.Load(dir)
 	if err != nil {
+		s.setLoadIssues(nil)
 		return fmt.Errorf("load plugins from %s: %w", dir, err)
 	}
+	s.setLoadIssues(issues)
 
 	for _, p := range plugins {
 		if err := s.repo.Save(p); err != nil {
@@ -60,8 +67,21 @@ func (s *Service) LoadPlugins() error {
 		slog.Info("plugin loaded", "id", p.Metadata.ID, "name", p.Metadata.Name)
 	}
 
-	slog.Info("plugins loaded", "count", len(plugins))
+	slog.Info("plugins loaded", "count", len(plugins), "issues", len(issues))
 	return nil
+}
+
+// LoadIssues returns what happened during the last plugin scan: skipped plugins and overwritten ids.
+func (s *Service) LoadIssues() []plugin.LoadIssue {
+	s.loadIssuesMu.RLock()
+	defer s.loadIssuesMu.RUnlock()
+	return append([]plugin.LoadIssue(nil), s.loadIssues...)
+}
+
+func (s *Service) setLoadIssues(issues []plugin.LoadIssue) {
+	s.loadIssuesMu.Lock()
+	defer s.loadIssuesMu.Unlock()
+	s.loadIssues = issues
 }
 
 // Reload reloads all plugins

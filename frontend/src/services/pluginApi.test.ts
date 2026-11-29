@@ -19,7 +19,10 @@ describe('pluginApi bindings delegation', () => {
   })
 
   it('getPlugins delegates to bindings.GetPlugins', async () => {
-    const mockData = [{ id: 'test', name: 'Test', navigation: { group: [], order: 0 } }]
+    const mockData = {
+      plugins: [{ id: 'test', name: 'Test', navigation: { group: [] } }],
+      issues: [{ plugin: 'broken', severity: 'error', reason: "/schemaVersion: value must be '2.0'" }],
+    }
     vi.mocked(backend.GetPlugins).mockResolvedValue(mockData as any)
 
     const result = await pluginApi.getPlugins()

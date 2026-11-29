@@ -16,12 +16,15 @@ var assets embed.FS
 //go:embed build/appicon.png
 var appIcon []byte
 
+//go:embed plugins/plugin.schema.json
+var pluginSchema []byte
+
 // mainWindowName is the main window name, used for single-instance focusing and tray positioning
 const mainWindowName = "main"
 
 func main() {
 	// Initialize dependencies
-	appContainer, err := bootstrap.Initialize()
+	appContainer, err := bootstrap.Initialize(pluginSchema)
 	if err != nil {
 		log.Fatalf("failed to initialize application: %v", err)
 	}

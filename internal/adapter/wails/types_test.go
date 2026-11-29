@@ -7,13 +7,10 @@ import (
 
 func TestPluginSummaryDto(t *testing.T) {
 	dto := PluginSummaryDto{
-		ID:          "test-plugin",
-		Name:        "Test Plugin",
-		Description: "A test plugin",
-		Version:     "1.0.0",
+		ID:   "test-plugin",
+		Name: "Test Plugin",
 		Navigation: NavigationDto{
 			Group: []string{"Tools", "Test"},
-			Order: 100,
 		},
 	}
 

@@ -9,7 +9,7 @@ describe('buildMenuTree', () => {
   })
 
   it('creates a flat tree for a plugin with no navigation groups', () => {
-    const plugin = createMockPlugin({ navigation: { group: [], order: 0 } })
+    const plugin = createMockPlugin({ navigation: { group: [] } })
     const tree = buildMenuTree([plugin])
     expect(tree).toHaveLength(1)
     expect(tree[0]).toMatchObject({
@@ -21,7 +21,7 @@ describe('buildMenuTree', () => {
 
   it('builds nested groups from navigation.group array', () => {
     const plugin = createMockPlugin({
-      navigation: { group: ['Industrial Automation', 'TIA Portal'], order: 1 },
+      navigation: { group: ['Industrial Automation', 'TIA Portal'] },
     })
     const tree = buildMenuTree([plugin])
 
@@ -53,8 +53,8 @@ describe('buildMenuTree', () => {
 
   it('groups plugins under same navigation group', () => {
     const plugins = [
-      createMockPlugin({ id: 'p1', name: 'Plugin 1', navigation: { group: ['Database'], order: 1 } }),
-      createMockPlugin({ id: 'p2', name: 'Plugin 2', navigation: { group: ['Database'], order: 2 } }),
+      createMockPlugin({ id: 'p1', name: 'Plugin 1', navigation: { group: ['Database'] } }),
+      createMockPlugin({ id: 'p2', name: 'Plugin 2', navigation: { group: ['Database'] } }),
     ]
     const tree = buildMenuTree(plugins)
 
@@ -82,8 +82,8 @@ describe('buildMenuTree', () => {
 
   it('sorts plugins alphabetically within a group', () => {
     const plugins = [
-      createMockPlugin({ id: 'z', name: 'Z Last', navigation: { group: ['Tools'], order: 10 } }),
-      createMockPlugin({ id: 'a', name: 'A First', navigation: { group: ['Tools'], order: 1 } }),
+      createMockPlugin({ id: 'z', name: 'Z Last', navigation: { group: ['Tools'] } }),
+      createMockPlugin({ id: 'a', name: 'A First', navigation: { group: ['Tools'] } }),
     ]
     const tree = buildMenuTree(plugins)
     expect(tree[0].children[0].pluginId).toBe('a')
@@ -96,10 +96,7 @@ describe('buildMenuTree', () => {
       {
         id: 'tia-export',
         name: 'TIA Portal Export',
-        description: 'Export content from Siemens TIA Portal projects',
-        version: '1.0.0',
-        icon: '',
-        navigation: { group: ['Industrial Automation', 'TIA Portal'], order: 1 },
+        navigation: { group: ['Industrial Automation', 'TIA Portal'] },
       },
     ]
     const tree = buildMenuTree(rawData as any)
@@ -116,7 +113,6 @@ describe('buildMenuTree', () => {
       navigation: {
         group: ['Network', 'Ping'],
         group_cn: ['网络', 'Ping'],
-        order: 1,
       },
     })
     const tree = buildMenuTree([plugin], 'zh')
@@ -131,7 +127,7 @@ describe('buildMenuTree', () => {
     // PluginSummaryDto with no _cn fields
     const plugin = createMockPlugin({
       name_cn: undefined,
-      navigation: { group: ['Network', 'Ping'], group_cn: undefined, order: 1 } as any,
+      navigation: { group: ['Network', 'Ping'], group_cn: undefined } as any,
     })
     const tree = buildMenuTree([plugin], 'zh')
 

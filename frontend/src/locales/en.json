@@ -23,6 +23,8 @@
   "form.error_load": "Failed to load plugin",
   "form.error_run": "Failed to run plugin",
   "toast.run_started": "Task started",
+  "toast.plugin_load_failed": "plugin: {name} load failure",
+  "toast.plugin_overwritten": "plugin: {name} overwritten",
   "toast.history_save_failed": "Failed to save history",
   "toast.import_invalid": "Invalid JSON file",
   "form.select_directory": "Select directory...",

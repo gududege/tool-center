@@ -42,11 +42,12 @@ func (s *stubPluginRepo) Delete(id string) error {
 
 type stubLoader struct {
 	plugins []*plugin.Plugin
+	issues  []plugin.LoadIssue
 	err     error
 }
 
-func (s *stubLoader) Load(dir string) ([]*plugin.Plugin, error) {
-	return s.plugins, s.err
+func (s *stubLoader) Load(dir string) ([]*plugin.Plugin, []plugin.LoadIssue, error) {
+	return s.plugins, s.issues, s.err
 }
 
 type testBus struct {
@@ -91,6 +92,28 @@ func TestService_LoadPlugins(t *testing.T) {
 	}
 	if !found {
 		t.Error("expected plugin.loaded events")
+	}
+}
+
+func TestService_LoadPlugins_ExposesLoadIssues(t *testing.T) {
+	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
+	svc := NewService(repo, &stubLoader{
+		plugins: []*plugin.Plugin{{Metadata: plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"}}},
+		issues:  []plugin.LoadIssue{{Plugin: "broken", Severity: plugin.LoadIssueError, Reason: "/form/schema: got string, want object"}},
+	}, &testBus{}, settings.DefaultSettings())
+
+	if err := svc.LoadPlugins(); err != nil {
+		t.Fatalf("LoadPlugins failed: %v", err)
+	}
+
+	issues := svc.LoadIssues()
+	if len(issues) != 1 || issues[0].Plugin != "broken" {
+		t.Fatalf("LoadIssues = %v, want one entry for broken", issues)
+	}
+	// Callers must not be able to mutate the service's copy.
+	issues[0].Plugin = "mutated"
+	if got := svc.LoadIssues(); got[0].Plugin != "broken" {
+		t.Errorf("LoadIssues leaked internal state: %v", got)
 	}
 }
 

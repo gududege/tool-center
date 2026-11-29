@@ -4,24 +4,14 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import en from '../locales/en.json'
-import zh from '../locales/zh.json'
+import {
+  getInitialLanguage,
+  loadMessages,
+  type LocaleMessages,
+} from '../lib/i18n'
 
-type LocaleMessages = Record<string, string>
-
-const locales: Record<string, LocaleMessages> = { en, zh }
-
-function loadMessages(lang: string): LocaleMessages {
-  return locales[lang] ?? en
-}
-
-function getInitialLanguage(): string {
-  try {
-    return localStorage.getItem('language') || 'en'
-  } catch {
-    return 'en'
-  }
-}
+// Re-exported so existing imports of the message type keep working.
+export type { LocaleMessages }
 
 export function useTranslation() {
   const [lang, setLangState] = useState(getInitialLanguage)

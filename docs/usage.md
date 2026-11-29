@@ -1,33 +1,34 @@
 # Plugin Authoring Guide
 
 **Project:** CLI Tool Center
-**Version:** 1.1
+**Version:** 2.0
 **Last Updated:** 2026-11-29
 
 ---
 
 ## 1. Quick start
 
-A minimal plugin needs:
+A minimal plugin needs one configuration file and an executable:
 
 ```text
 plugins/my-tool/
 ├── plugin.json
-├── schema.json
 └── my-tool.exe
 ```
 
 1. Create a directory under the plugin directory; the directory name is usually the plugin ID.
-2. Add `plugin.json` describing the plugin.
-3. Add `schema.json` describing the form.
-4. Put the executable in the same directory.
-5. Reload plugins with the sidebar reload button (or restart CLI Tool Center); the plugin appears in the navigation tree.
+2. Add `plugin.json` describing the plugin — metadata, the embedded form definition and the CLI mapping all live in this one file.
+3. Put the executable in the same directory.
+4. Reload plugins with the sidebar reload button (or restart CLI Tool Center); the plugin appears in the navigation tree.
 
 > In this repository plugins are grouped by platform (`plugins/windows-amd64/<id>`, ...).
-> The app scans the **direct subdirectories** of the configured plugin directory, so when running
-> from the repository root set **Settings → Plugins → Plugin directory** to `./plugins/<platform>`
-> (for example `./plugins/windows-amd64`). Release builds ship `plugins/<id>/` next to the executable,
-> which the default `./plugins` resolves to.
+> The app walks the configured plugin directory **recursively** and loads every `plugin.json` it
+> finds, so the directory layout in between is up to you. In this repository set
+> **Settings → Plugins → Plugin directory** to `./plugins/<platform>` (for example
+> `./plugins/windows-amd64`): pointing it at the repository's `./plugins` also loads the other
+> platform copies, and the last definition scanned wins (directory order is lexical), so the
+> effective targets depend on which platform sorts last. Every overwrite shows a warning toast.
+> Release builds ship `plugins/<id>/` next to the executable, which the default `./plugins` resolves to.
 
 ---
 
@@ -35,25 +36,16 @@ plugins/my-tool/
 
 ```json
 {
-  "$schema": "../../plugin.schema.json",
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "id": "my-tool",
   "name": "My Tool",
   "name_cn": "我的工具",
   "description": "A short description",
   "description_cn": "简短描述",
   "version": "1.0.0",
-  "author": "Your Name",
-  "homepage": "https://github.com/you/my-tool",
-  "icon": "./icon.svg",
   "navigation": {
     "group": ["Tools", "My Tool"],
-    "group_cn": ["工具", "我的工具"],
-    "order": 10
-  },
-  "form": {
-    "schema": "schema.json",
-    "uischema": "uischema.json"
+    "group_cn": ["工具", "我的工具"]
   },
   "execution": {
     "target": "my-tool.exe",
@@ -65,6 +57,37 @@ plugins/my-tool/
       { "field": "output", "kind": "option", "flag": "--output" },
       { "field": "verbose", "kind": "switch", "flag": "--verbose" }
     ]
+  },
+  "form": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "input":  { "type": "string", "title": "Input", "title_cn": "输入" },
+        "output": { "type": "string", "title": "Output", "title_cn": "输出" },
+        "verbose": { "type": "boolean", "title": "Verbose", "default": false }
+      }
+    },
+    "uischema": {
+      "type": "VerticalLayout",
+      "elements": [
+        {
+          "type": "Group",
+          "label": "Paths",
+          "label_cn": "路径",
+          "elements": [
+            { "type": "Control", "scope": "#/properties/input",  "options": { "filePicker": true } },
+            { "type": "Control", "scope": "#/properties/output", "options": { "saveFilePicker": true } }
+          ]
+        },
+        {
+          "type": "Group",
+          "label": "Options",
+          "label_cn": "选项",
+          "elements": [{ "type": "Control", "scope": "#/properties/verbose" }]
+        }
+      ]
+    }
   }
 }
 ```
@@ -73,26 +96,40 @@ plugins/my-tool/
 
 | Field                             | Required | Description                                                                                     |
 | --------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `schemaVersion`                   | Yes      | Specification version, must be `"2.0"`                                                           |
 | `id`                              | Yes      | Unique identifier, only `a-zA-Z0-9._-`                                                           |
 | `name`                            | Yes      | English name                                                                                     |
 | `name_cn`                         | No       | Chinese name                                                                                     |
-| `description` / `description_cn`  | No       | Descriptions                                                                                     |
+| `description` / `description_cn`  | No       | Descriptions; also the subtitle of the form header                                              |
+| `version`                         | No       | Plugin version, SemVer recommended                                                               |
 | `navigation.group`                | Yes      | Menu path array, supports multiple levels                                                        |
 | `navigation.group_cn`             | No       | Chinese menu path                                                                                |
-| `navigation.order`                | No       | Sort order, lower comes first                                                                    |
-| `form.schema`                     | Yes      | Path to schema.json                                                                              |
-| `form.uischema`                   | No       | Path to uischema.json                                                                            |
+| `form`                            | No       | Inline form definition; omit it for a plugin that takes no parameters                            |
+| `form.schema`                     | Yes*     | The field schema as an **object** (see §3). *Required when `form` is present                     |
+| `form.uischema`                   | No       | The layout as an **object** (see §4); when omitted, fields render in `properties` order           |
 | `execution.target`                | Yes      | Target file path (executable, script, ...)                                                       |
 | `execution.runner`                | No       | Runner type: `binary` (default, execute directly), `cmd`, `bat`, `powershell`, `sh`, `python`, `nodejs` |
 | `execution.workingDirectory`      | No       | Working directory                                                                                |
 | `execution.environment`           | No       | Environment variable key/value pairs                                                             |
 | `execution.parameters`            | No       | Form field to CLI argument mapping                                                               |
 
+### 2.2 What changed in 2.0
+
+The form definition used to live in two sibling files (`schema.json`, `uischema.json`) referenced by path. In 2.0 both are **embedded objects** inside `plugin.json`, and the old layout is rejected at load time — see §7.
+
+The root `$schema` key is gone as well: `plugin.json` is validated against the meta-schema bundled in the binary, and unknown keys are rejected.
+
+The manifest is also trimmed: `author`, `homepage`, `icon`, `output`, `capabilities` and `navigation.order` were removed because nothing in the UI or execution path used them (the sidebar sorts by name). The top-level `name` / `description` is the single source for the form header — do **not** repeat `title` / `description` at the root of `form.schema`, or the form renders a second heading and subtitle.
+
+Canonical key order is `schemaVersion`, `id`, `name`, `name_cn`, `description`, `description_cn`, `version`, `navigation`, `execution`, `form` — `execution` comes before `form`. Inside `form.schema`, keep the `$schema` dialect declaration and the root `"type": "object"`.
+
 ---
 
-## 3. schema.json in detail
+## 3. form.schema in detail
 
-CLI Tool Center uses **JSON Schema draft 2020-12** to describe forms.
+CLI Tool Center uses **JSON Schema draft 2020-12** to describe forms. The object must keep its dialect declaration so it can be checked at load time:
+
+> The root object describes **fields only**. The form title and subtitle come from the top-level `name` / `description`; a root-level `title` / `description` here would make RJSF render a second heading and subtitle, so leave them out.
 
 ```json
 {
@@ -153,9 +190,9 @@ Localized values apply when the UI language is Chinese; otherwise the English fi
 
 ---
 
-## 4. uischema.json in detail
+## 4. form.uischema in detail
 
-`uischema.json` uses the **JSON Forms** layout style; the app flattens it into an RJSF `uiSchema` at runtime.
+`form.uischema` uses the **JSON Forms** layout style; the app flattens it into an RJSF `uiSchema` at runtime.
 
 ### 4.1 Basic structure
 
@@ -325,7 +362,7 @@ all fields of a group in the current branch, the group container is not rendered
 - Give conditional fields their own group (e.g. `Payload (Bundle Mode)`, only populated when `mode=bundle`).
 - Wrap single fields in a Group too; the label acts as a hint (e.g. `Command`).
 
-**Example with `oneOf` / `dependencies`** (trimmed `schema.json`):
+**Example with `oneOf` / `dependencies`** (trimmed `form.schema`):
 
 ```json
 {
@@ -354,7 +391,7 @@ all fields of a group in the current branch, the group container is not rendered
 }
 ```
 
-The matching `uischema.json` keeps every field inside a Group:
+The matching `form.uischema` keeps every field inside a Group:
 
 ```json
 {
@@ -460,23 +497,16 @@ Output:
 
 ```json
 {
-  "$schema": "../../plugin.schema.json",
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "id": "file-copy",
   "name": "File Copy",
   "name_cn": "文件拷贝",
   "description": "Copy files from source to destination",
   "description_cn": "将文件从源路径拷贝到目标路径",
   "version": "1.0.0",
-  "author": "CLI Tool Center",
   "navigation": {
     "group": ["Tools", "File"],
-    "group_cn": ["工具", "文件"],
-    "order": 1
-  },
-  "form": {
-    "schema": "schema.json",
-    "uischema": "uischema.json"
+    "group_cn": ["工具", "文件"]
   },
   "execution": {
     "target": "file-copy.exe",
@@ -486,80 +516,91 @@ Output:
       { "field": "target", "kind": "option", "flag": "--target" },
       { "field": "overwrite", "kind": "switch", "flag": "--overwrite" }
     ]
-  }
-}
-```
-
-### schema.json
-
-```json
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "required": ["source", "target"],
-  "properties": {
-    "source": {
-      "type": "string",
-      "title": "Source File",
-      "title_cn": "源文件"
+  },
+  "form": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "required": ["source", "target"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "title": "Source File",
+          "title_cn": "源文件"
+        },
+        "target": {
+          "type": "string",
+          "title": "Target Directory",
+          "title_cn": "目标目录"
+        },
+        "overwrite": {
+          "type": "boolean",
+          "title": "Overwrite existing files",
+          "title_cn": "覆盖已存在文件",
+          "default": false
+        }
+      }
     },
-    "target": {
-      "type": "string",
-      "title": "Target Directory",
-      "title_cn": "目标目录"
-    },
-    "overwrite": {
-      "type": "boolean",
-      "title": "Overwrite existing files",
-      "title_cn": "覆盖已存在文件",
-      "default": false
-    }
-  }
-}
-```
-
-### uischema.json
-
-```json
-{
-  "type": "VerticalLayout",
-  "elements": [
-    {
-      "type": "Group",
-      "label": "Paths",
-      "label_cn": "路径",
+    "uischema": {
+      "type": "VerticalLayout",
       "elements": [
         {
-          "type": "Control",
-          "scope": "#/properties/source",
-          "options": { "filePicker": true }
+          "type": "Group",
+          "label": "Paths",
+          "label_cn": "路径",
+          "elements": [
+            {
+              "type": "Control",
+              "scope": "#/properties/source",
+              "options": { "filePicker": true }
+            },
+            {
+              "type": "Control",
+              "scope": "#/properties/target",
+              "options": { "folderPicker": true }
+            }
+          ]
         },
         {
-          "type": "Control",
-          "scope": "#/properties/target",
-          "options": { "folderPicker": true }
+          "type": "Group",
+          "label": "Options",
+          "label_cn": "选项",
+          "elements": [{ "type": "Control", "scope": "#/properties/overwrite" }]
         }
       ]
-    },
-    {
-      "type": "Group",
-      "label": "Options",
-      "label_cn": "选项",
-      "elements": [{ "type": "Control", "scope": "#/properties/overwrite" }]
     }
-  ]
+  }
 }
 ```
 
 ---
 
-## 7. Debugging tips
+## 7. Load-time validation and debugging tips
 
-1. **Form does not show**: check the `form.schema` path in `plugin.json` and that `schema.json` is valid JSON.
-2. **Widget has no effect**: verify `options.widget` / `options.folderPicker` in `uischema.json`, and reload plugins so the change is picked up.
-3. **Arguments are wrong**: toggle **Preview** in the workspace toolbar to inspect the generated command line live.
-4. **Validation fails**: make sure `schema.json` declares `$schema: https://json-schema.org/draft/2020-12/schema`.
-5. **History**: after clicking Run and passing validation, the current parameters are saved to `history.json` in the plugin directory (latest 5 entries).
+Every `plugin.json` is checked when plugins are scanned (startup and every sidebar reload):
+
+1. It must be valid JSON and satisfy `plugins/plugin.schema.json` — required keys present, `schemaVersion` exactly `"2.0"`, no unknown keys, `form.schema` / `form.uischema` **objects** rather than paths.
+2. `form.schema` must itself be a valid JSON Schema (2020-12), so a typo such as `"reqiured"` is caught here.
+3. Fields referenced by `uischema` scopes or `execution.parameters` that do not exist in `form.schema.properties` are logged as warnings but do not block the plugin.
+
+A plugin that fails steps 1–2 is **not loaded**: it disappears from the sidebar and the bottom-right corner shows `plugin: <name> load failure` with the offending JSON pointer (for example `/form/schema: got string, want object`). Hovering pauses the toast, the ✕ closes it, and it disappears on its own after 10 seconds. Other plugins are unaffected.
+
+Common causes:
+
+| Symptom | Cause |
+| ------- | ----- |
+| `value must be '2.0'` | The plugin still uses the 1.0 layout |
+| `/form/schema: got string, want object` | Form still points at `schema.json`; embed the object instead |
+| `additional properties 'exectuion' not allowed` | Typo in a top-level key |
+| `additional properties 'order' not allowed` | The plugin still uses the removed `navigation.order` (likewise `author`, `homepage`, `icon`, `output`, `capabilities`) |
+| `form.schema is not a valid JSON Schema: …` | Invalid keyword inside the field schema |
+| Plugin loads but a field never shows | Check the `#/properties/<field>` scope and that the field is inside a Group |
+
+Other tips:
+
+1. **Widget has no effect**: verify `options.widget` / `options.folderPicker` in `form.uischema`, and reload plugins so the change is picked up.
+2. **Arguments are wrong**: toggle **Preview** in the workspace toolbar to inspect the generated command line live.
+3. **History**: after clicking Run and passing validation, the current parameters are saved to `history.json` in the plugin directory (latest 5 entries).
 
 ---
 

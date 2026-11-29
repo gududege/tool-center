@@ -29,9 +29,10 @@ export function GetPluginHistory(pluginID: string): $CancellablePromise<$models.
 }
 
 /**
- * GetPlugins returns the list of plugin summaries
+ * GetPlugins returns the list of plugin summaries, together with the issues met while scanning
+ * (skipped plugins, overwritten ids) so the UI can surface them.
  */
-export function GetPlugins(): $CancellablePromise<$models.PluginSummaryDto[] | null> {
+export function GetPlugins(): $CancellablePromise<$models.PluginListDto | null> {
     return $Call.ByID(3252136330);
 }
 

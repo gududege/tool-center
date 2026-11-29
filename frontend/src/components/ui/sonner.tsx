@@ -9,6 +9,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      // Toasts stay for 10s, pause while the pointer is over the stack, and can be dismissed by hand.
+      // visibleToasts is raised so that every failed plugin gets its own toast instead of being folded away.
+      duration={10000}
+      closeButton
+      visibleToasts={10}
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />

@@ -64,8 +64,11 @@ type App struct {
 	FontApi *wails.FontApi
 }
 
-// Initialize initializes all dependencies
-func Initialize() (*App, error) {
+// Initialize initializes all dependencies.
+//
+// pluginSchema is the embedded plugins/plugin.schema.json: the contract every plugin.json is
+// validated against at load time, so it ships inside the binary instead of next to the plugins.
+func Initialize(pluginSchema []byte) (*App, error) {
 	// compile-time interface compliance check
 	var _ appSettings.SettingsRepository = (*infraSettings.Repository)(nil)
 
@@ -90,7 +93,10 @@ func Initialize() (*App, error) {
 	taskRepo := repositories.NewMemoryTaskRepository()
 
 	// 4. Infrastructure
-	pluginLoader := filesystem.NewLoader()
+	pluginLoader, err := filesystem.NewLoader(pluginSchema)
+	if err != nil {
+		return nil, err
+	}
 	paramBuilder := processInfra.NewParameterBuilder()
 	processRunner := processInfra.NewRunner(cfg.RunnerPaths, cfg.RunnerOptions)
 

@@ -13,7 +13,8 @@ A desktop app for managing and running CLI tools, built with Wails v3 (Go + Reac
 ## Features
 
 - **Plugin architecture**: drop a plugin into the plugin directory and it loads without rebuilding the app; the sidebar reload button hot-reloads the plugin list.
-- **JSON Schema driven forms**: `schema.json` + `uischema.json` generate the parameter UI automatically.
+- **JSON Schema driven forms**: a single `plugin.json` embeds the field schema and the layout, and the parameter UI is generated from them automatically.
+- **Validated at load time**: every `plugin.json` is checked against the bundled plugin schema; a broken one is skipped and reported in a toast instead of breaking the app.
 - **CLI argument mapping**: argument, option, switch, bool-option, dual-switch and option-array kinds.
 - **Task management**: run multiple tasks concurrently; tasks are decoupled from tabs.
 - **Parameter history**: after form validation passes, parameters are saved to the plugin's `history.json` (latest 5 entries).
@@ -131,30 +132,30 @@ npm run build
 
 ## Plugin development
 
-Each plugin is a self-contained directory with `plugin.json`, `schema.json`, `uischema.json` and an executable.
+Each plugin is a self-contained directory with one `plugin.json` and an executable. The `plugin.json` carries the metadata, the form definition (field schema + layout, embedded inline) and the CLI argument mapping. The 2.0 manifest uses `"schemaVersion": "2.0"`, keeps `execution` before `form`, and rejects the retired keys `author`, `homepage`, `icon`, `output`, `capabilities` and `navigation.order`. The form header comes from the top-level `name` / `description`; do not repeat `title` / `description` at the root of `form.schema`.
 
 In this repository plugins are grouped by platform; release builds copy the matching platform's plugins into `plugins/` next to the executable:
 
 ```text
 plugins/
-├── plugin.schema.json
+├── plugin.schema.json        # development-time contract; bundled into the binary, not shipped
 ├── windows-amd64/my-tool/
 │   ├── plugin.json
-│   ├── schema.json
-│   ├── uischema.json
 │   ├── my-tool.exe
 │   └── my-tool.ps1
 ├── linux-amd64/my-tool/       # Linux
 └── darwin-arm64/my-tool/      # macOS
 ```
 
-At runtime the app scans the **direct subdirectories** of the plugin directory. The default is `./plugins` (relative to the process working directory); when running from the repository root, set it to `./plugins/windows-amd64` (or the matching platform) under Settings → Plugins. Click the sidebar reload button after adding or editing plugins.
+At runtime the app walks the plugin directory **recursively** and treats every `plugin.json` it finds as one plugin; the layout in between does not matter. The default is `./plugins` (relative to the process working directory). In this repository point it at `./plugins/<platform>` (for example `./plugins/windows-amd64`) rather than `./plugins`: the platform copies share plugin ids, so scanning the root also loads the other platforms and the last definition scanned wins (each overwrite raises a warning toast). Click the sidebar reload button after adding or editing plugins.
+
+Every `plugin.json` is validated against `plugin.schema.json` at load time — that file is compiled into the binary, so it is not part of the release package. A plugin that fails validation is skipped and reported as `plugin: <name> load failure` in the bottom-right corner; the remaining plugins keep working. When running from `bin/`, the app reads the staged `bin/plugins` copy; re-copy the current platform directory after editing manifests (release packaging does this automatically).
 
 Documentation:
 
 - [Plugin Authoring Guide](./docs/usage.md)
 - [Plugin Authoring Skill](./docs/skill.md)
-- [Plugin JSON Schema](./plugins/plugin.schema.json)
+- [Plugin JSON Schema](./plugins/plugin.schema.json) (source of truth for the load-time validation)
 
 Example plugins (Windows shown; every platform has its own copy):
 

@@ -145,7 +145,6 @@ jobs:
           platform_dir=$(echo "${{ matrix.platform }}" | tr '/' '-')
           mkdir -p bin/plugins
           cp -r "plugins/${platform_dir}/." bin/plugins/
-          cp "plugins/plugin.schema.json" bin/plugins/
           cp -r docs bin/
 
       - name: Install UPX (Linux)

@@ -18,8 +18,9 @@ func NewPluginApi(service *plugin.Service) *PluginApi {
 	return &PluginApi{service: service}
 }
 
-// GetPlugins returns the list of plugin summaries
-func (a *PluginApi) GetPlugins() ([]PluginSummaryDto, error) {
+// GetPlugins returns the list of plugin summaries, together with the issues met while scanning
+// (skipped plugins, overwritten ids) so the UI can surface them.
+func (a *PluginApi) GetPlugins() (*PluginListDto, error) {
 	plugins, err := a.service.List()
 	if err != nil {
 		return nil, fmt.Errorf("get plugins: %w", err)
@@ -29,7 +30,18 @@ func (a *PluginApi) GetPlugins() ([]PluginSummaryDto, error) {
 	for _, p := range plugins {
 		dtos = append(dtos, pluginToSummary(p))
 	}
-	return dtos, nil
+
+	issues := a.service.LoadIssues()
+	issueDtos := make([]PluginLoadIssueDto, 0, len(issues))
+	for _, issue := range issues {
+		issueDtos = append(issueDtos, PluginLoadIssueDto{
+			Plugin:   issue.Plugin,
+			Severity: string(issue.Severity),
+			Reason:   issue.Reason,
+		})
+	}
+
+	return &PluginListDto{Plugins: dtos, Issues: issueDtos}, nil
 }
 
 // GetPlugin returns the full plugin definition
@@ -86,17 +98,12 @@ func (a *PluginApi) GetPluginHistory(pluginID string) ([]PluginHistoryEntryDto, 
 
 func pluginToSummary(p *domainPlugin.Plugin) PluginSummaryDto {
 	return PluginSummaryDto{
-		ID:            p.Metadata.ID,
-		Name:          p.Metadata.Name,
-		NameCn:        p.Metadata.NameCn,
-		Description:   p.Metadata.Description,
-		DescriptionCn: p.Metadata.DescriptionCn,
-		Version:       p.Metadata.Version,
-		Icon:          p.Metadata.Icon,
+		ID:     p.Metadata.ID,
+		Name:   p.Metadata.Name,
+		NameCn: p.Metadata.NameCn,
 		Navigation: NavigationDto{
 			Group:   p.Navigation.Group,
 			GroupCn: p.Navigation.GroupCn,
-			Order:   p.Navigation.Order,
 		},
 	}
 }
@@ -123,13 +130,10 @@ func pluginToFull(p *domainPlugin.Plugin) PluginDto {
 			Description:   p.Metadata.Description,
 			DescriptionCn: p.Metadata.DescriptionCn,
 			Version:       p.Metadata.Version,
-			Author:        p.Metadata.Author,
-			Icon:          p.Metadata.Icon,
 		},
 		Navigation: NavigationDto{
 			Group:   p.Navigation.Group,
 			GroupCn: p.Navigation.GroupCn,
-			Order:   p.Navigation.Order,
 		},
 		Form: FormDefinitionDto{
 			Schema:   p.Form.Schema,
