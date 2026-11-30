@@ -17,6 +17,8 @@ export interface PluginLoadIssueDto {
 export interface PluginListDto {
   plugins: PluginSummaryDto[]
   issues: PluginLoadIssueDto[]
+  /** Non-empty when the last scan failed (unreadable directory), as opposed to finding no plugins */
+  scanError?: string
 }
 
 export interface PluginSummaryDto {
@@ -107,6 +109,29 @@ export interface OutputEventDto {
 
 // --- Settings ---
 
+/** Proxy mode for plugin processes: no proxy, the OS proxy, or an explicit proxy. */
+export type ProxyMode = 'none' | 'system' | 'custom'
+/** Proxy mode for registry/plugin fetching; "github" rewrites GitHub URLs through mirror prefixes. */
+export type RegistryProxyMode = ProxyMode | 'github'
+export type ProxyProtocol = 'http' | 'https' | 'socks5'
+
+/** Proxy injected into plugin child processes */
+export interface ProxySettingsDto {
+  mode: ProxyMode
+  protocol?: ProxyProtocol
+  host?: string
+  port?: number
+  username?: string
+  password?: string
+}
+
+/** Proxy used when pulling registries and downloading plugins */
+export interface RegistryProxySettingsDto extends Omit<ProxySettingsDto, 'mode'> {
+  mode: RegistryProxyMode
+  /** Ordered GitHub mirror prefixes; each is tried in order until one succeeds */
+  githubPrefixes?: string[]
+}
+
 export interface SettingsDto {
   theme: string
   accentColor?: string
@@ -115,6 +140,7 @@ export interface SettingsDto {
   fontSize?: number
   fontWeight?: number
   pluginDirectory: string
+  registryDirectory: string
   language?: string
   sidebarCollapsed: boolean
   sidebarSize: number
@@ -122,6 +148,136 @@ export interface SettingsDto {
   bottomTab: string
   runnerPaths?: Record<string, string>
   runnerOptions?: Record<string, string>
+  proxy?: ProxySettingsDto
+  registryProxy?: RegistryProxySettingsDto
+  /** Workspace tabs from the last run (written by SaveOpenTabs, restored on startup) */
+  openTabs?: OpenTabDto[]
+  activeTabId?: string
+}
+
+/** One open plugin form tab persisted in settings.json */
+export interface OpenTabDto {
+  id: string
+  pluginId: string
+  name: string
+  formData?: Record<string, unknown>
+}
+
+// --- Registry ---
+
+/** One plugin advertised by a registry (installedVersion is empty when not installed) */
+export interface RegistryPluginDto {
+  id: string
+  name: string
+  description?: string
+  group?: string[]
+  version: string
+  installedVersion?: string
+  platforms: string[]
+  /** Configured name of the registry advertising this entry */
+  registryName: string
+}
+
+/** A registry or registry entry that could not be used */
+export interface RegistryIssueDto {
+  registry?: string
+  plugin?: string
+  /** Short machine-readable reason: outdated, duplicate_id, invalid_entry, invalid_registry */
+  code?: string
+  reason: string
+}
+
+/** The plugin listing a set of registries advertises */
+export interface RegistryPluginListDto {
+  plugins: RegistryPluginDto[]
+  issues: RegistryIssueDto[]
+}
+
+/** One registry offering a version other than the installed one */
+export interface PluginUpdateDto {
+  registryName: string
+  version: string
+}
+
+/** One locally installed plugin joined with every registry offer for its id */
+export interface InstalledPluginDto {
+  id: string
+  name: string
+  description?: string
+  group?: string[]
+  /** Version declared by the installed plugin.json */
+  version: string
+  /** Registry the plugin was installed from (empty for manually added plugins) */
+  registry?: string
+  updates: PluginUpdateDto[]
+  installedAt?: string
+}
+
+export interface InstalledPluginListDto {
+  plugins: InstalledPluginDto[]
+}
+
+/** Outcome of an install: installed, conflict (needs overwrite confirmation) or busy (task running) */
+export type RegistryInstallStatus = 'installed' | 'conflict' | 'busy'
+
+export interface RegistryInstallResultDto {
+  status: RegistryInstallStatus
+  plugin?: RegistryPluginDto
+}
+
+/** One configured plugin source: a name plus an aggregate registry.json address */
+export interface RegistryDto {
+  name: string
+  address: string
+  addedAt?: string
+}
+
+export interface RegistryListDto {
+  registries: RegistryDto[]
+}
+
+export interface RegistryAddResultDto {
+  name: string
+  plugins: number
+  path: string
+}
+
+/**
+ * How to handle the old registry data when the registry directory changes.
+ * copy/migrate variants: copy-skip keeps files already in the new directory, copy-overwrite
+ * replaces them; the *-delete variants remove the old directory entirely afterwards.
+ */
+export type RegistryMigrationMode =
+  | 'delete'
+  | 'copy'
+  | 'copy-delete'
+  | 'copy-skip'
+  | 'copy-overwrite'
+  | 'copy-overwrite-delete'
+
+/** What changing the registry directory would affect */
+export interface RegistryDirectoryStateDto {
+  same: boolean
+  oldHasData: boolean
+  newHasData: boolean
+}
+
+/** What a registry directory change did, counted in files */
+export interface RegistryMigrationResultDto {
+  migrated: number
+  skipped: number
+  deleted: number
+}
+
+/** Result of a connectivity test for one GitHub mirror prefix */
+export interface GitHubProxyProbeDto {
+  /** Normalized prefix that was tested (trailing slash included) */
+  prefix: string
+  ok: boolean
+  status?: number
+  /** Time to first byte in milliseconds */
+  latencyMs: number
+  error?: string
 }
 
 // --- System ---
@@ -184,6 +340,7 @@ export interface ValidationErrorDto {
 export interface PluginHistoryEntryDto {
   timestamp: string
   label: string
+  tabName?: string
   formData: Record<string, unknown>
 }
 
@@ -252,8 +409,11 @@ export interface MenuNode {
 export interface Tab {
   id: string
   pluginId: string
-  title: string
-  dirty: boolean
+  /** Unique, user-visible tab name (defaults to `<pluginId>_<n>`, renameable) */
+  name: string
+  /** Raw RJSF form data for this tab; owned by tabStore and persisted in settings.json */
+  formData: Record<string, unknown>
+  /** Runtime-only: the last task started from this tab (not persisted) */
   taskId?: string
 }
 

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	domainSettings "github.com/cli-tool-center/tool-center/internal/domain/settings"
+	domainSettings "github.com/gududege/tool-center/internal/domain/settings"
 )
 
 func TestRepository_DefaultSettings(t *testing.T) {

@@ -43,6 +43,7 @@ function createMockSettings(overrides: Partial<SettingsDto> = {}): SettingsDto {
   return {
     theme: 'dark',
     pluginDirectory: './plugins',
+    registryDirectory: './registry',
     maxOutputLines: 10000,
     maxTaskHistory: 100,
     autoReloadPlugins: false,

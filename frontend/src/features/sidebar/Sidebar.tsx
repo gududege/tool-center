@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, RotateCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, Package, RotateCw } from 'lucide-react'
 import { usePluginStore } from '../../stores/pluginStore'
+import { usePluginsManagerStore } from '../../stores/pluginsManagerStore'
 import { useTabStore } from '../../stores/tabStore'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
@@ -144,14 +145,9 @@ export function Sidebar() {
     const plugin = plugins.find((p) => p.id === pluginId)
     if (!plugin) return
 
-    const pluginName = lang === 'zh' && plugin.name_cn ? plugin.name_cn : plugin.name
-
-    addTab({
-      id: '',
-      pluginId: plugin.id,
-      title: pluginName,
-      dirty: false,
-    })
+    // Every click opens a new form tab (default name `<pluginId>_<n>`, unique); the tab store
+    // assigns the id and name.
+    addTab(plugin.id)
   }
 
   return (
@@ -185,6 +181,18 @@ export function Sidebar() {
           ))
         )}
       </ScrollArea>
+      <div className="border-t border-border p-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start gap-2 text-muted-foreground"
+          onClick={() => usePluginsManagerStore.getState().setOpen(true)}
+          title={t('plugins_manager.title', 'Plugins Manager')}
+        >
+          <Package />
+          <span className="truncate">{t('plugins_manager.title', 'Plugins Manager')}</span>
+        </Button>
+      </div>
     </div>
   )
 }

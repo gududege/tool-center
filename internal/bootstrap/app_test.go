@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	appSettings "github.com/cli-tool-center/tool-center/internal/application/settings"
-	infraSettings "github.com/cli-tool-center/tool-center/internal/infrastructure/persistence/settings"
+	appSettings "github.com/gududege/tool-center/internal/application/settings"
+	infraSettings "github.com/gududege/tool-center/internal/infrastructure/persistence/settings"
 )
 
 // fakeWindow is a controllable fake WindowSizer implementation

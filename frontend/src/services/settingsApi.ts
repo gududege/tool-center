@@ -6,7 +6,7 @@
  */
 
 import * as backend from '@bindings/settingsapi'
-import type { SettingsDto } from '../types'
+import type { OpenTabDto, SettingsDto } from '../types'
 
 export const settingsApi = {
   async getSettings(): Promise<SettingsDto> {
@@ -15,5 +15,13 @@ export const settingsApi = {
 
   async saveSettings(settings: SettingsDto): Promise<void> {
     await backend.SaveSettings(settings as any)
+  },
+
+  /**
+   * Persist the workspace tab layout. This is the only writer of the openTabs field: a regular
+   * settings save keeps whatever is stored, so appearance/layout saves never drop tabs.
+   */
+  async saveOpenTabs(tabs: OpenTabDto[], activeTabId: string): Promise<void> {
+    await backend.SaveOpenTabs(tabs as any, activeTabId)
   },
 }

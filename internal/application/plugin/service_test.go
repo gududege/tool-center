@@ -4,11 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/events"
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
-	"github.com/cli-tool-center/tool-center/internal/domain/settings"
+	"github.com/gududege/tool-center/internal/domain/events"
+	"github.com/gududege/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/domain/settings"
 )
 
 // --- Stubs ---
@@ -44,9 +45,11 @@ type stubLoader struct {
 	plugins []*plugin.Plugin
 	issues  []plugin.LoadIssue
 	err     error
+	dirs    []string
 }
 
 func (s *stubLoader) Load(dir string) ([]*plugin.Plugin, []plugin.LoadIssue, error) {
+	s.dirs = append(s.dirs, dir)
 	return s.plugins, s.issues, s.err
 }
 
@@ -60,6 +63,11 @@ func (b *testBus) Publish(event events.DomainEvent) {
 func (b *testBus) Subscribe(topic string, handler events.Handler) func() { return func() {} }
 func (b *testBus) PublishAsync(event events.DomainEvent)                 { b.Publish(event) }
 
+// defaultSettingsProvider returns a provider that always yields the default settings.
+func defaultSettingsProvider() SettingsProvider {
+	return func() (*settings.Settings, error) { return settings.DefaultSettings(), nil }
+}
+
 // --- Tests ---
 
 func TestService_LoadPlugins(t *testing.T) {
@@ -71,7 +79,7 @@ func TestService_LoadPlugins(t *testing.T) {
 			{Metadata: plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"}},
 			{Metadata: plugin.PluginMetadata{ID: "p2", Name: "Plugin 2"}},
 		},
-	}, bus, settings.DefaultSettings())
+	}, bus, defaultSettingsProvider())
 
 	if err := svc.LoadPlugins(); err != nil {
 		t.Fatalf("LoadPlugins failed: %v", err)
@@ -95,12 +103,38 @@ func TestService_LoadPlugins(t *testing.T) {
 	}
 }
 
+func TestService_LoadPlugins_UsesCurrentSettings(t *testing.T) {
+	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
+	loader := &stubLoader{}
+	dir := "./first"
+	provider := func() (*settings.Settings, error) {
+		cfg := settings.DefaultSettings()
+		cfg.PluginDirectory = dir
+		return cfg, nil
+	}
+	svc := NewService(repo, loader, &testBus{}, provider)
+
+	if err := svc.LoadPlugins(); err != nil {
+		t.Fatalf("LoadPlugins failed: %v", err)
+	}
+
+	// The directory is read through the provider, so a settings change applies without a restart.
+	dir = "./second"
+	if _, err := svc.Reload(); err != nil {
+		t.Fatalf("Reload failed: %v", err)
+	}
+
+	if len(loader.dirs) != 2 || loader.dirs[0] != "./first" || loader.dirs[1] != "./second" {
+		t.Fatalf("loader dirs = %v, want [./first ./second]", loader.dirs)
+	}
+}
+
 func TestService_LoadPlugins_ExposesLoadIssues(t *testing.T) {
 	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
 	svc := NewService(repo, &stubLoader{
 		plugins: []*plugin.Plugin{{Metadata: plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"}}},
 		issues:  []plugin.LoadIssue{{Plugin: "broken", Severity: plugin.LoadIssueError, Reason: "/form/schema: got string, want object"}},
-	}, &testBus{}, settings.DefaultSettings())
+	}, &testBus{}, defaultSettingsProvider())
 
 	if err := svc.LoadPlugins(); err != nil {
 		t.Fatalf("LoadPlugins failed: %v", err)
@@ -121,7 +155,7 @@ func TestService_GetPlugin(t *testing.T) {
 	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
 		"p1": {Metadata: plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"}},
 	}}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
 	p, err := svc.Get("p1")
 	if err != nil {
@@ -134,7 +168,7 @@ func TestService_GetPlugin(t *testing.T) {
 
 func TestService_GetPlugin_NotFound(t *testing.T) {
 	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
 	_, err := svc.Get("nonexistent")
 	if err == nil {
@@ -148,7 +182,7 @@ func TestService_ListPlugins(t *testing.T) {
 		"p2": {Metadata: plugin.PluginMetadata{ID: "p2", Name: "Plugin 2"}},
 		"p3": {Metadata: plugin.PluginMetadata{ID: "p3", Name: "Plugin 3"}},
 	}}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
 	plugins, err := svc.List()
 	if err != nil {
@@ -167,7 +201,7 @@ func TestService_Reload(t *testing.T) {
 		plugins: []*plugin.Plugin{
 			{Metadata: plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"}},
 		},
-	}, bus, settings.DefaultSettings())
+	}, bus, defaultSettingsProvider())
 
 	// Initial load
 	svc.LoadPlugins()
@@ -191,7 +225,7 @@ func TestService_LoadPlugins_LoaderError(t *testing.T) {
 	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
 	svc := NewService(repo, &stubLoader{
 		err: errors.New("load error"),
-	}, &testBus{}, settings.DefaultSettings())
+	}, &testBus{}, defaultSettingsProvider())
 
 	err := svc.LoadPlugins()
 	if err == nil {
@@ -199,9 +233,20 @@ func TestService_LoadPlugins_LoaderError(t *testing.T) {
 	}
 }
 
+func TestService_LoadPlugins_SettingsError(t *testing.T) {
+	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
+	svc := NewService(repo, &stubLoader{}, &testBus{}, func() (*settings.Settings, error) {
+		return nil, errors.New("settings unavailable")
+	})
+
+	if err := svc.LoadPlugins(); err == nil {
+		t.Error("expected error when settings cannot be read")
+	}
+}
+
 func TestService_EmptyList(t *testing.T) {
 	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
 	plugins, _ := svc.List()
 	if len(plugins) != 0 {
@@ -218,10 +263,10 @@ func TestService_SaveAndLoadHistory(t *testing.T) {
 			Execution: plugin.ExecutionDefinition{Target: filepath.Join(dir, "tool.exe")},
 		},
 	}}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
 	for i := 1; i <= 3; i++ {
-		if err := svc.SaveHistory("p1", map[string]any{"n": i}); err != nil {
+		if err := svc.SaveHistory("p1", "p1_1", map[string]any{"n": i}); err != nil {
 			t.Fatalf("SaveHistory failed: %v", err)
 		}
 	}
@@ -238,6 +283,13 @@ func TestService_SaveAndLoadHistory(t *testing.T) {
 	if entries[0].FormData["n"].(float64) != 3 {
 		t.Errorf("expected newest entry n=3, got %v", entries[0].FormData["n"])
 	}
+	// The tab name is stored and used in the label.
+	if entries[0].TabName != "p1_1" {
+		t.Errorf("TabName = %q, want p1_1", entries[0].TabName)
+	}
+	if !strings.HasPrefix(entries[0].Label, "p1_1 · ") {
+		t.Errorf("Label = %q, want prefix %q", entries[0].Label, "p1_1 · ")
+	}
 
 	// Verify the file was written
 	path := filepath.Join(dir, "history.json")
@@ -246,7 +298,7 @@ func TestService_SaveAndLoadHistory(t *testing.T) {
 	}
 }
 
-func TestService_SaveHistory_RollingMax5(t *testing.T) {
+func TestService_SaveHistory_KeepsDuplicateEntries(t *testing.T) {
 	dir := t.TempDir()
 	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
 		"p1": {
@@ -255,10 +307,11 @@ func TestService_SaveHistory_RollingMax5(t *testing.T) {
 			Execution: plugin.ExecutionDefinition{Target: filepath.Join(dir, "tool.exe")},
 		},
 	}}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
-	for i := 1; i <= 7; i++ {
-		if err := svc.SaveHistory("p1", map[string]any{"n": i}); err != nil {
+	// history.json does not deduplicate: running the same parameters twice keeps both entries.
+	for i := 0; i < 2; i++ {
+		if err := svc.SaveHistory("p1", "p1_1", map[string]any{"same": true}); err != nil {
 			t.Fatalf("SaveHistory failed: %v", err)
 		}
 	}
@@ -267,23 +320,70 @@ func TestService_SaveHistory_RollingMax5(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadHistory failed: %v", err)
 	}
-	if len(entries) != 5 {
-		t.Errorf("expected 5 entries, got %d", len(entries))
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 entries, got %d", len(entries))
 	}
-	if entries[0].FormData["n"].(float64) != 7 {
-		t.Errorf("expected newest entry n=7, got %v", entries[0].FormData["n"])
+}
+
+func TestService_SaveHistory_RollingMax20(t *testing.T) {
+	dir := t.TempDir()
+	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
+		"p1": {
+			Metadata:  plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"},
+			Directory: dir,
+			Execution: plugin.ExecutionDefinition{Target: filepath.Join(dir, "tool.exe")},
+		},
+	}}
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
+
+	for i := 1; i <= 22; i++ {
+		if err := svc.SaveHistory("p1", "p1_1", map[string]any{"n": i}); err != nil {
+			t.Fatalf("SaveHistory failed: %v", err)
+		}
 	}
-	if entries[4].FormData["n"].(float64) != 3 {
-		t.Errorf("expected oldest kept entry n=3, got %v", entries[4].FormData["n"])
+
+	entries, err := svc.LoadHistory("p1")
+	if err != nil {
+		t.Fatalf("LoadHistory failed: %v", err)
+	}
+	if len(entries) != 20 {
+		t.Errorf("expected 20 entries, got %d", len(entries))
+	}
+	if entries[0].FormData["n"].(float64) != 22 {
+		t.Errorf("expected newest entry n=22, got %v", entries[0].FormData["n"])
+	}
+	if entries[19].FormData["n"].(float64) != 3 {
+		t.Errorf("expected oldest kept entry n=3, got %v", entries[19].FormData["n"])
 	}
 }
 
 func TestService_SaveHistory_PluginNotFound(t *testing.T) {
 	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
-	svc := NewService(repo, nil, &testBus{}, settings.DefaultSettings())
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
-	err := svc.SaveHistory("missing", map[string]any{})
+	err := svc.SaveHistory("missing", "missing_1", map[string]any{})
 	if err == nil {
 		t.Error("expected error when plugin not found")
+	}
+}
+
+func TestService_LoadError_TracksScanFailure(t *testing.T) {
+	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
+	loader := &stubLoader{err: errors.New("permission denied")}
+	svc := NewService(repo, loader, &testBus{}, defaultSettingsProvider())
+
+	if err := svc.LoadPlugins(); err == nil {
+		t.Fatal("expected LoadPlugins error")
+	}
+	if svc.LoadError() == "" {
+		t.Error("LoadError should describe the failed scan")
+	}
+
+	loader.err = nil
+	if err := svc.LoadPlugins(); err != nil {
+		t.Fatalf("LoadPlugins failed: %v", err)
+	}
+	if got := svc.LoadError(); got != "" {
+		t.Errorf("LoadError = %q after a successful scan", got)
 	}
 }

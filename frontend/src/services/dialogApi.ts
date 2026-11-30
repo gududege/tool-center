@@ -16,6 +16,8 @@ interface FileFilter {
 interface DialogOptions {
   title?: string
   defaultDirectory?: string
+  /** Save dialog only: prefilled file name */
+  defaultName?: string
 }
 
 interface OpenFileOptions extends DialogOptions {
@@ -61,7 +63,11 @@ export async function saveFileDialog(options: OpenFileOptions = {}): Promise<str
       displayName: f.displayName,
       patterns: f.patterns,
     })) ?? []
-    const res = await SaveFileDialog(options.title ?? 'Save File', filters)
+    const res = await SaveFileDialog(
+      options.title ?? 'Save File',
+      filters,
+      options.defaultName ?? '',
+    )
     return res?.path || null
   }
   // Fallback for dev/browser mode

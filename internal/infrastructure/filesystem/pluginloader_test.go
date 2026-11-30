@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/domain/plugin"
 )
 
 // inlineForm is the smallest legal inline form used by the fixtures.
@@ -500,67 +500,6 @@ func TestLoader_Load_SkipNonDirectories(t *testing.T) {
 	}
 }
 
-func TestLoader_Load_RepositoryPlugins(t *testing.T) {
-	// Every plugin shipped in the repository must pass validation: this is the guard that keeps the
-	// corpus and plugin.schema.json in sync.
-	loader := newTestLoader(t)
-	for _, platform := range []string{"windows-amd64", "linux-amd64", "darwin-arm64"} {
-		dir := filepath.Join("..", "..", "..", "plugins", platform)
-		if _, err := os.Stat(dir); err != nil {
-			t.Fatalf("plugins dir %s: %v", dir, err)
-		}
-		plugins, issues, err := loader.Load(dir)
-		if err != nil {
-			t.Fatalf("%s: load: %v", platform, err)
-		}
-		if len(issues) != 0 {
-			t.Errorf("%s: plugins reported issues: %v", platform, issues)
-		}
-		if len(plugins) == 0 {
-			t.Errorf("%s: loaded no plugins", platform)
-		}
-		for _, p := range plugins {
-			if p.Metadata.ID == "" || p.Execution.Target == "" {
-				t.Errorf("%s: %s loaded without id or target", platform, p.Metadata.ID)
-			}
-			// The form header is rendered from metadata; a root-level title/description in the
-			// field schema would make RJSF render a second heading and subtitle.
-			var root map[string]json.RawMessage
-			if err := json.Unmarshal(p.Form.Schema, &root); err != nil {
-				t.Errorf("%s: %s: parse form schema: %v", platform, p.Metadata.ID, err)
-				continue
-			}
-			for _, key := range []string{"title", "title_cn", "description", "description_cn"} {
-				if _, ok := root[key]; ok {
-					t.Errorf("%s: %s: form.schema root repeats metadata with %q", platform, p.Metadata.ID, key)
-				}
-			}
-		}
-	}
-
-	// Platform copies share ids, so each id must appear once and every overwrite must be a warning
-	// (never an error): the later platform copy replaces the earlier one.
-	plugins, issues, err := loader.Load(filepath.Join("..", "..", "..", "plugins"))
-	if err != nil {
-		t.Fatalf("load plugins root: %v", err)
-	}
-	for _, issue := range issues {
-		if issue.Severity != plugin.LoadIssueWarning {
-			t.Errorf("plugins root: unexpected error issue: %v", issue)
-		}
-	}
-	seen := make(map[string]bool)
-	for _, p := range plugins {
-		if seen[p.Metadata.ID] {
-			t.Errorf("duplicate plugin id in result: %s", p.Metadata.ID)
-		}
-		seen[p.Metadata.ID] = true
-	}
-	if len(seen) == 0 {
-		t.Error("plugins root: loaded no plugins")
-	}
-}
-
 func TestLoader_Load_NestedDirectories(t *testing.T) {
 	// The layout in between the plugin directory and plugin.json does not matter: the tree is walked
 	// recursively and every plugin.json becomes one plugin.
@@ -735,7 +674,7 @@ func propertyOrder(schemaJSON string) []string {
 // helpers
 func newTestLoader(t *testing.T) *Loader {
 	t.Helper()
-	schema, err := os.ReadFile(filepath.Join("..", "..", "..", "plugins", "plugin.schema.json"))
+	schema, err := os.ReadFile(filepath.Join("..", "..", "..", "plugin.schema.json"))
 	if err != nil {
 		t.Fatalf("read plugin.schema.json: %v", err)
 	}

@@ -139,13 +139,16 @@ jobs:
             wails3 build GOOS=${{ matrix.goos }} ARCH=${{ matrix.goarch }} EXTRA_LDFLAGS="-X main.commit=${{ github.sha }}"
           fi
 
-      - name: Stage platform plugins and docs
+      # Plugins are installed by the client from the separate plugin repository
+      # (https://github.com/gududege/tool-center-plugins), so the release package only
+      # carries the binary and the documentation. The screenshot is only referenced by
+      # the README and is dropped from the package.
+      - name: Stage docs
         shell: bash
         run: |
-          platform_dir=$(echo "${{ matrix.platform }}" | tr '/' '-')
-          mkdir -p bin/plugins
-          cp -r "plugins/${platform_dir}/." bin/plugins/
-          cp -r docs bin/
+          mkdir -p bin/docs
+          cp -r docs/. bin/docs/
+          rm -f bin/docs/screenshot.png
 
       - name: Install UPX (Linux)
         if: runner.os == 'Linux'

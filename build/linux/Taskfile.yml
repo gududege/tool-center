@@ -51,6 +51,7 @@ tasks:
             ref: .OBFUSCATED
           DEV:
             ref: .DEV
+      - task: common:update:build-assets
       - task: common:generate:icons
       - task: generate:dotdesktop
     preconditions:
@@ -75,6 +76,7 @@ tasks:
         vars:
           OBFUSCATED:
             ref: .OBFUSCATED
+      - task: common:update:build-assets
       - task: common:generate:icons
       - task: generate:dotdesktop
     preconditions:

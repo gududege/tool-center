@@ -39,6 +39,7 @@ tasks:
             ref: .OBFUSCATED
           DEV:
             ref: .DEV
+      - task: common:update:build-assets
       - task: common:generate:icons
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
@@ -66,6 +67,7 @@ tasks:
         vars:
           OBFUSCATED:
             ref: .OBFUSCATED
+      - task: common:update:build-assets
       - task: common:generate:icons
     preconditions:
       - sh: docker info > /dev/null 2>&1
@@ -132,28 +134,29 @@ tasks:
       - task: create:app:bundle
 
   package:dmg:
-    summary: Packages the application into a styled `.dmg`
+    summary: Packages the application into a `.dmg`
     deps:
       - task: package
     cmds:
       - task: create:dmg
 
   create:dmg:
-    summary: Creates a configurable `.dmg` from the `.app` bundle
+    summary: Creates a `.dmg` from the `.app` bundle
     platforms: [darwin]
+    # The project ships no custom DMG background, so the window uses the plain Finder look
+    # (no --background). Both the mounted volume and the .dmg file itself use the application
+    # icon generated from build/appicon.png (icons.icns), not the Wails template artwork.
     cmds:
       - >-
         wails3 tool package --format dmg --name "{{.APP_NAME}}" --out "{{.BIN_DIR}}"
-        --background "{{.DMG_BACKGROUND}}"
         --volume-icon "{{.DMG_VOLUME_ICON}}"
         --file-icon "{{.DMG_FILE_ICON}}"
         --window-width "{{.DMG_WINDOW_WIDTH}}"
         --window-height "{{.DMG_WINDOW_HEIGHT}}"
         {{if .DMG_FILES}}--files "{{.DMG_FILES}}"{{end}}
     vars:
-      DMG_BACKGROUND: '{{.DMG_BACKGROUND | default "build/darwin/dmg-background.png"}}'
       DMG_VOLUME_ICON: '{{.DMG_VOLUME_ICON | default "build/darwin/icons.icns"}}'
-      DMG_FILE_ICON: '{{.DMG_FILE_ICON | default "build/darwin/dmg-file-icon.icns"}}'
+      DMG_FILE_ICON: '{{.DMG_FILE_ICON | default "build/darwin/icons.icns"}}'
       DMG_WINDOW_WIDTH: '{{.DMG_WINDOW_WIDTH | default "540"}}'
       DMG_WINDOW_HEIGHT: '{{.DMG_WINDOW_HEIGHT | default "380"}}'
       DMG_FILES: '{{.DMG_FILES | default ""}}'
@@ -191,6 +194,8 @@ tasks:
       - 'echo "Skipping codesign (not available on {{OS}}). Sign the .app on macOS before distribution."'
 
   run:
+    deps:
+      - task: common:update:build-assets
     cmds:
       - wails3 tool prepare-macos-output --dir "{{.BIN_DIR}}"
       - test -n "{{.BIN_DIR}}" && test -n "{{.APP_NAME}}" && rm -rf -- "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"

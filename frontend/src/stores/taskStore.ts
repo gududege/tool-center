@@ -1,6 +1,27 @@
 import { create } from 'zustand'
-import type { TaskDto } from '../types'
+import type { TaskDto, TaskStatus } from '../types'
 import { taskApi } from '../services/taskApi'
+
+/** Task statuses that still occupy a running process (or are about to). */
+const ACTIVE_TASK_STATUSES: TaskStatus[] = [
+  'created',
+  'queued',
+  'running',
+  'cancelling',
+  'stopping',
+]
+
+/** How many tasks have not reached a terminal state; directory settings are locked while > 0. */
+export function countActiveTasks(tasks: TaskDto[]): number {
+  return tasks.filter((task) => ACTIVE_TASK_STATUSES.includes(task.status)).length
+}
+
+/** Active tasks of one plugin; installing, updating or removing it is refused while > 0. */
+export function countActiveTasksForPlugin(tasks: TaskDto[], pluginId: string): number {
+  return tasks.filter(
+    (task) => task.pluginId === pluginId && ACTIVE_TASK_STATUSES.includes(task.status),
+  ).length
+}
 
 interface TaskState {
   tasks: TaskDto[]

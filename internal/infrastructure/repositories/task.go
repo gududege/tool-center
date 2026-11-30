@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/task"
+	"github.com/gududege/tool-center/internal/domain/task"
 )
 
 // MemoryTaskRepository is an in-memory task repository implementation

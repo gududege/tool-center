@@ -7,6 +7,8 @@ import { LanguageSwitcher } from '../components/ui/LanguageSwitcher'
 import { Button } from '../components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { SettingsPage } from '../features/settings/SettingsPage'
+import { PluginsManagerDialog } from '../features/pluginsManager/PluginsManagerDialog'
+import { usePluginsManagerStore } from '../stores/pluginsManagerStore'
 import { useT } from '../contexts/TranslationContext'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +42,8 @@ function MainLayoutBase({
   const { t } = useT()
   const sidebarRef = React.useRef<PanelImperativeHandle>(null)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const managerOpen = usePluginsManagerStore((state) => state.open)
+  const setManagerOpen = usePluginsManagerStore((state) => state.setOpen)
 
   React.useEffect(() => {
     const api = sidebarRef.current
@@ -90,6 +94,7 @@ function MainLayoutBase({
       </header>
 
       <SettingsPage open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <PluginsManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} />
 
       {/* ---- Main ---- */}
       <Group className="flex-1 overflow-hidden">

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	domainProcess "github.com/cli-tool-center/tool-center/internal/domain/process"
+	domainProcess "github.com/gududege/tool-center/internal/domain/process"
 )
 
 func TestRunner_StartAndWait(t *testing.T) {
@@ -13,7 +13,7 @@ func TestRunner_StartAndWait(t *testing.T) {
 		t.Skip("cmd.exe not found, skipping Windows-specific test")
 	}
 
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 	output := make([]string, 0)
 
 	runner.SetOutputHandler(func(taskID, line, source string) {
@@ -58,7 +58,7 @@ func TestRunner_Stop(t *testing.T) {
 		t.Skip("cmd.exe not found")
 	}
 
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 	done := make(chan bool)
 
 	err := runner.Start("test-stop", domainProcess.StartRequest{
@@ -92,7 +92,7 @@ func TestRunner_Stop(t *testing.T) {
 }
 
 func TestRunner_StopNonExistent(t *testing.T) {
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 	err := runner.Stop("nonexistent")
 	if err == nil {
 		t.Error("expected error for non-existent process")
@@ -100,7 +100,7 @@ func TestRunner_StopNonExistent(t *testing.T) {
 }
 
 func TestRunner_WaitNonExistent(t *testing.T) {
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 	_, err := runner.Wait("nonexistent")
 	if err == nil {
 		t.Error("expected error for non-existent process")
@@ -112,7 +112,7 @@ func TestRunner_IsRunning(t *testing.T) {
 		t.Skip("cmd.exe not found")
 	}
 
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 
 	if runner.IsRunning("no-such-process") {
 		t.Error("expected false for non-existent process")
@@ -137,7 +137,7 @@ func TestRunner_ExitCode(t *testing.T) {
 		t.Skip("cmd.exe not found")
 	}
 
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 
 	// Run a command that will fail
 	err := runner.Start("test-fail", domainProcess.StartRequest{
@@ -166,7 +166,7 @@ func TestRunner_ExitCode(t *testing.T) {
 }
 
 func TestRunner_EmptyExecutable(t *testing.T) {
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 	err := runner.Start("test-empty", domainProcess.StartRequest{
 		Target:    "",
 		Runner:    "binary",
@@ -182,7 +182,7 @@ func TestRunner_MultipleProcesses(t *testing.T) {
 		t.Skip("cmd.exe not found")
 	}
 
-	runner := NewRunner(nil, nil)
+	runner := NewRunner()
 	outputs := make(map[string][]string)
 
 	runner.SetOutputHandler(func(taskID, line, source string) {

@@ -5,19 +5,16 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"strings"
 	"sync"
 	"time"
 
-	domainProcess "github.com/cli-tool-center/tool-center/internal/domain/process"
+	domainProcess "github.com/gududege/tool-center/internal/domain/process"
 )
 
 type Runner struct {
 	mu            sync.Mutex
 	processes     map[string]*runningProcess
 	outputHandler func(taskID string, line string, source string)
-	runnerPaths   map[string]string
-	runnerOptions map[string]string
 }
 
 type runningProcess struct {
@@ -27,11 +24,12 @@ type runningProcess struct {
 	killTimer *time.Timer // Fallback Kill timer for Cancel; nil means not enabled
 }
 
-func NewRunner(runnerPaths, runnerOptions map[string]string) *Runner {
+// NewRunner creates a process runner. The interpreter path and options arrive with every
+// StartRequest, so the caller reads them from the live settings for each run and the runner keeps
+// no configuration of its own.
+func NewRunner() *Runner {
 	return &Runner{
-		processes:     make(map[string]*runningProcess),
-		runnerPaths:   runnerPaths,
-		runnerOptions: runnerOptions,
+		processes: make(map[string]*runningProcess),
 	}
 }
 
@@ -55,9 +53,6 @@ func (r *Runner) Start(processID string, req domainProcess.StartRequest) error {
 		cmd = exec.Command(req.Target, req.Arguments...)
 	} else {
 		opts := req.RunnerOptions
-		if len(opts) == 0 {
-			opts = strings.Fields(r.runnerOptions[req.Runner])
-		}
 		allArgs := make([]string, 0, len(opts)+1+len(req.Arguments))
 		allArgs = append(allArgs, opts...)
 		allArgs = append(allArgs, req.Target)
@@ -207,11 +202,4 @@ func (r *Runner) Remove(processID string) {
 		delete(r.processes, processID)
 	}
 	r.mu.Unlock()
-}
-
-func (r *Runner) UpdateRunnerConfig(paths, options map[string]string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.runnerPaths = paths
-	r.runnerOptions = options
 }

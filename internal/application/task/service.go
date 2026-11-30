@@ -4,16 +4,19 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"time"
 	"uuid"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/events"
-	"github.com/cli-tool-center/tool-center/internal/domain/output"
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
-	domainProcess "github.com/cli-tool-center/tool-center/internal/domain/process"
-	domainTask "github.com/cli-tool-center/tool-center/internal/domain/task"
+	"github.com/gududege/tool-center/internal/domain/events"
+	"github.com/gududege/tool-center/internal/domain/output"
+	"github.com/gududege/tool-center/internal/domain/plugin"
+	domainProcess "github.com/gududege/tool-center/internal/domain/process"
+	"github.com/gududege/tool-center/internal/domain/settings"
+	domainTask "github.com/gududege/tool-center/internal/domain/task"
+	"github.com/gududege/tool-center/internal/infrastructure/netproxy"
 )
 
 // ProcessRunner is the process runner interface
@@ -36,6 +39,11 @@ type PluginRepository interface {
 	Get(id string) (*plugin.Plugin, error)
 }
 
+// RunnerConfigProvider returns the interpreter executable and argument options from the live
+// settings. It is called for every task, so saving the Interpreter tab applies to the next run
+// without restarting the app.
+type RunnerConfigProvider func() (paths, options map[string]string, err error)
+
 // Service is the task application service
 type Service struct {
 	tasks         domainTask.Repository
@@ -47,8 +55,9 @@ type Service struct {
 	outputs       map[string]*output.OutputBuffer
 	maxOutput     int
 	cancels       sync.Map
-	runnerPaths   map[string]string
-	runnerOptions map[string]string
+	runnerConfig  RunnerConfigProvider
+	// proxy returns the live proxy settings injected into every child process. nil means no proxy.
+	proxy func() (settings.ProxySettings, error)
 }
 
 // NewService creates the task service
@@ -59,8 +68,8 @@ func NewService(
 	paramBuilder ParameterBuilder,
 	eventBus events.Bus,
 	maxOutput int,
-	runnerPaths map[string]string,
-	runnerOptions map[string]string,
+	runnerConfig RunnerConfigProvider,
+	proxy func() (settings.ProxySettings, error),
 ) *Service {
 	s := &Service{
 		tasks:         tasks,
@@ -70,8 +79,8 @@ func NewService(
 		eventBus:      eventBus,
 		outputs:       make(map[string]*output.OutputBuffer),
 		maxOutput:     maxOutput,
-		runnerPaths:   runnerPaths,
-		runnerOptions: runnerOptions,
+		runnerConfig:  runnerConfig,
+		proxy:         proxy,
 	}
 
 	// Set the output handler
@@ -141,16 +150,40 @@ func (s *Service) executeTask(taskID string, p *plugin.Plugin, args []string) {
 	s.eventBus.Publish(events.TaskStarted{TaskID: taskID})
 	s.appendSystemOutput(taskID, "Task started")
 
-	env := make([]string, 0)
-	for k, v := range p.Execution.Environment {
-		env = append(env, k+"="+v)
+	// The child always starts from the inherited environment: a plugin that declares any variable
+	// used to replace the whole environment, dropping PATH/HOME. The plugin's values win over the
+	// inherited ones, and the proxy settings win over both.
+	proxyCfg := settings.ProxySettings{Mode: settings.ProxyModeNone}
+	if s.proxy != nil {
+		if cfg, proxyErr := s.proxy(); proxyErr != nil {
+			s.appendSystemOutput(taskID, fmt.Sprintf("Proxy settings unavailable: %v", proxyErr))
+		} else {
+			proxyCfg = cfg
+		}
+	}
+	env, envErr := netproxy.ApplyEnv(os.Environ(), proxyCfg, p.Execution.Environment)
+	if envErr != nil {
+		s.appendSystemOutput(taskID, fmt.Sprintf("Proxy unavailable, running without proxy: %v", envErr))
+	}
+
+	// Interpreter paths/options are read per run, so a change in the Interpreter tab applies to the
+	// next task without a restart. If the settings cannot be read, keep the run going with the
+	// built-in defaults instead of failing the task.
+	defaults := settings.DefaultSettings()
+	runnerPaths, runnerOptions := defaults.RunnerPaths, defaults.RunnerOptions
+	if s.runnerConfig != nil {
+		if paths, options, cfgErr := s.runnerConfig(); cfgErr != nil {
+			s.appendSystemOutput(taskID, fmt.Sprintf("Interpreter settings unavailable, using defaults: %v", cfgErr))
+		} else {
+			runnerPaths, runnerOptions = paths, options
+		}
 	}
 
 	err := s.runner.Start(taskID, domainProcess.StartRequest{
 		Target:           p.Execution.Target,
 		Runner:           p.Execution.Runner,
-		RunnerPath:       s.runnerPaths[p.Execution.Runner],
-		RunnerOptions:    strings.Fields(s.runnerOptions[p.Execution.Runner]),
+		RunnerPath:       runnerPaths[p.Execution.Runner],
+		RunnerOptions:    strings.Fields(runnerOptions[p.Execution.Runner]),
 		Arguments:        args,
 		WorkingDirectory: p.Execution.WorkingDirectory,
 		Environment:      env,
@@ -336,6 +369,41 @@ func (s *Service) GetTask(id string) (*domainTask.Task, error) {
 // ListTasks returns all tasks
 func (s *Service) ListTasks() ([]*domainTask.Task, error) {
 	return s.tasks.List()
+}
+
+// CountActive returns how many tasks have not reached a terminal state (created, queued, running,
+// cancelling or stopping). Settings changes that would swap the plugin or registry directory are
+// refused while any of them is still active: the running process was started from the old path.
+// An error means the count is unknown and callers must refuse the change rather than assume zero.
+func (s *Service) CountActive() (int, error) {
+	tasks, err := s.tasks.List()
+	if err != nil {
+		return 0, fmt.Errorf("list tasks: %w", err)
+	}
+	count := 0
+	for _, t := range tasks {
+		if !t.Status.IsTerminal() {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// CountActiveForPlugin returns how many tasks of one plugin have not reached a terminal state.
+// Installing, updating or removing a plugin is refused while its count is non-zero: the running
+// process was started from files that would be replaced.
+func (s *Service) CountActiveForPlugin(pluginID string) (int, error) {
+	tasks, err := s.tasks.List()
+	if err != nil {
+		return 0, fmt.Errorf("list tasks: %w", err)
+	}
+	count := 0
+	for _, t := range tasks {
+		if t.PluginID == pluginID && !t.Status.IsTerminal() {
+			count++
+		}
+	}
+	return count, nil
 }
 
 // CancelTask gracefully cancels a task: send Ctrl+C → 5min → Kill

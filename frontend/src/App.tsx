@@ -7,12 +7,15 @@ import { OutputViewer } from './features/outputPanel'
 import { useTaskEvents } from './hooks/useTaskEvents'
 import { useTheme } from './hooks/useTheme'
 import { useWailsEvent } from './hooks/useWailsEvent'
+import { useRestoreTabs } from './hooks/useRestoreTabs'
 import { useSettingsStore } from './stores/settingsStore'
 import { useT } from './contexts/TranslationContext'
 import { applyAppearance } from './lib/appearance'
+import { initTabPersistence } from './lib/tabPersistence'
 
 export default function App() {
   useTheme()
+  useRestoreTabs()
   const settings = useSettingsStore((s) => s.settings)
   const fetchSettings = useSettingsStore((s) => s.fetchSettings)
   const updateLayout = useSettingsStore((s) => s.updateLayout)
@@ -29,6 +32,9 @@ export default function App() {
   // Init: load settings
   useEffect(() => {
     fetchSettings()
+    // Subscribe to tab changes once; every add/close/rename/reorder/value edit is persisted
+    // through SaveOpenTabs (structural changes immediately, value edits with a 5s debounce).
+    initTabPersistence()
   }, [])
 
   // Appearance (accent color/font/font size/font weight) follows the saved settings;

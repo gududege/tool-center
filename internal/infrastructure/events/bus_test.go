@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	domainEvents "github.com/cli-tool-center/tool-center/internal/domain/events"
+	domainEvents "github.com/gududege/tool-center/internal/domain/events"
 )
 
 func TestInMemoryBus_Publish(t *testing.T) {

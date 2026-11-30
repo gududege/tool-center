@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"log"
 
-	"github.com/cli-tool-center/tool-center/internal/adapter/wails"
+	"github.com/gududege/tool-center/internal/adapter/wails"
 	"gopkg.in/yaml.v3"
 )
 

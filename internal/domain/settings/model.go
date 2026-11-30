@@ -12,9 +12,12 @@ type Settings struct {
 	FontFamily     string
 	MonoFontFamily string
 	// FontSize is the base font size (px); FontWeight is the font weight (300/400/600/700).
-	FontSize          int
-	FontWeight        int
-	PluginDirectory   string
+	FontSize        int
+	FontWeight      int
+	PluginDirectory string
+	// RegistryDirectory is scanned recursively for plugin registry.json files (the plugin
+	// repository's generated index); installing a plugin from it writes into PluginDirectory.
+	RegistryDirectory string
 	MaxOutputLines    int
 	MaxTaskHistory    int
 	AutoReloadPlugins bool
@@ -27,6 +30,24 @@ type Settings struct {
 	WindowHeight      int
 	RunnerPaths       map[string]string
 	RunnerOptions     map[string]string
+	// Proxy is injected into plugin child processes as proxy environment variables.
+	Proxy ProxySettings
+	// RegistryProxy controls how registries, manifests and plugin binaries are downloaded.
+	RegistryProxy RegistryProxySettings
+	// OpenTabs holds the workspace form tabs that were open when the app last ran, in display
+	// order, so a restart restores the user's tab layout, names and parameter values.
+	OpenTabs []OpenTab
+	// ActiveTabID is the id of the OpenTabs entry that was focused.
+	ActiveTabID string
+}
+
+// OpenTab is one open plugin form tab. FormData is the raw RJSF form data (schema defaults are
+// not persisted; they are applied again when the form renders).
+type OpenTab struct {
+	ID       string
+	PluginID string
+	Name     string
+	FormData map[string]any
 }
 
 // RuntimeState is the runtime state
@@ -47,6 +68,7 @@ func DefaultSettings() *Settings {
 		FontSize:          14,
 		FontWeight:        400,
 		PluginDirectory:   "./plugins",
+		RegistryDirectory: "./registry",
 		MaxOutputLines:    10000,
 		MaxTaskHistory:    100,
 		AutoReloadPlugins: false,
@@ -69,6 +91,17 @@ func DefaultSettings() *Settings {
 			"cmd":        "/C",
 			"bat":        "/C",
 			"powershell": "-ExecutionPolicy Bypass -File",
+		},
+		Proxy: ProxySettings{
+			Mode:     ProxyModeNone,
+			Protocol: ProxyProtocolHTTP,
+			Port:     DefaultProxyPort,
+		},
+		RegistryProxy: RegistryProxySettings{
+			Mode:           ProxyModeNone,
+			GitHubPrefixes: DefaultGitHubPrefixes(),
+			Protocol:       ProxyProtocolHTTP,
+			Port:           DefaultProxyPort,
 		},
 	}
 }

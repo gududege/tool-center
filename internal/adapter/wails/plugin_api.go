@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/cli-tool-center/tool-center/internal/application/plugin"
-	domainPlugin "github.com/cli-tool-center/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/application/plugin"
+	domainPlugin "github.com/gududege/tool-center/internal/domain/plugin"
 )
 
 // PluginApi provides plugin-related APIs
@@ -41,7 +41,7 @@ func (a *PluginApi) GetPlugins() (*PluginListDto, error) {
 		})
 	}
 
-	return &PluginListDto{Plugins: dtos, Issues: issueDtos}, nil
+	return &PluginListDto{Plugins: dtos, Issues: issueDtos, ScanError: a.service.LoadError()}, nil
 }
 
 // GetPlugin returns the full plugin definition
@@ -71,8 +71,8 @@ func (a *PluginApi) ValidateFormData(pluginID string, data map[string]any) (*Val
 }
 
 // SavePluginHistory saves the current parameters to history.json in the plugin directory
-func (a *PluginApi) SavePluginHistory(pluginID string, data map[string]any) error {
-	if err := a.service.SaveHistory(pluginID, data); err != nil {
+func (a *PluginApi) SavePluginHistory(pluginID, tabName string, data map[string]any) error {
+	if err := a.service.SaveHistory(pluginID, tabName, data); err != nil {
 		return fmt.Errorf("save plugin history %s: %w", pluginID, err)
 	}
 	return nil
@@ -90,6 +90,7 @@ func (a *PluginApi) GetPluginHistory(pluginID string) ([]PluginHistoryEntryDto, 
 		dtos[i] = PluginHistoryEntryDto{
 			Timestamp: e.Timestamp.Format(time.RFC3339),
 			Label:     e.Label,
+			TabName:   e.TabName,
 			FormData:  e.FormData,
 		}
 	}

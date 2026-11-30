@@ -13,7 +13,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/domain/plugin"
 )
 
 // pluginSchemaURL is the resource name the embedded meta-schema is registered under.

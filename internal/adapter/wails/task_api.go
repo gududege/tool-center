@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/cli-tool-center/tool-center/internal/application/task"
-	domainTask "github.com/cli-tool-center/tool-center/internal/domain/task"
+	"github.com/gududege/tool-center/internal/application/task"
+	domainTask "github.com/gududege/tool-center/internal/domain/task"
 )
 
 // TaskApi provides task-related APIs

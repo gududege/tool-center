@@ -38,6 +38,7 @@ export const DEFAULT_RUNNER_OPTIONS: Record<string, string> = {
 }
 
 export const DEFAULT_PLUGIN_DIRECTORY = './plugins'
+export const DEFAULT_REGISTRY_DIRECTORY = './registry'
 
 /** General tab schema: appearance (accent color / font / font size / font weight) */
 export function getGeneralSchema(t?: TranslateFn) {
@@ -99,7 +100,7 @@ export function getGeneralSchema(t?: TranslateFn) {
   }
 }
 
-/** Plugins tab schema: currently only the plugin directory; add future plugin-related fields here */
+/** Plugins tab schema: the plugin directory (where plugins are installed) and the registry directory */
 export function getPluginsSchema(t?: TranslateFn) {
   return {
     type: 'object' as const,
@@ -111,6 +112,15 @@ export function getPluginsSchema(t?: TranslateFn) {
           t,
           'settings.desc.plugin_directory',
           'Directory scanned for plugins. Relative paths resolve against the app working directory.',
+        ),
+      },
+      registryDirectory: {
+        type: 'string' as const,
+        title: _(t, 'settings.fields.registry_directory', 'Registry directory'),
+        description: _(
+          t,
+          'settings.desc.registry_directory',
+          'Directory scanned recursively for registry.json files. Relative paths resolve against the app working directory.',
         ),
       },
     },
@@ -235,8 +245,11 @@ export function buildGeneralUiSchema(
  * For empty-label groups, BorderedObjectFieldTemplate renders only the card, without an h3.
  */
 export const PLUGINS_UI_SCHEMA: UiSchema = {
-  'ui:groups': [{ label: '', fields: ['pluginDirectory'] }],
+  'ui:groups': [{ label: '', fields: ['pluginDirectory', 'registryDirectory'] }],
   pluginDirectory: {
+    'ui:widget': 'folderPicker',
+  },
+  registryDirectory: {
     'ui:widget': 'folderPicker',
   },
 }

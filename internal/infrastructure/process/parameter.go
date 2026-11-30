@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/domain/plugin"
 )
 
 // ParameterBuilder builds parameters, converting FormData into CLI arguments

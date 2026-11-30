@@ -6,16 +6,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cli-tool-center/tool-center/internal/adapter/wails"
-	appPlugin "github.com/cli-tool-center/tool-center/internal/application/plugin"
-	appSettings "github.com/cli-tool-center/tool-center/internal/application/settings"
-	appTask "github.com/cli-tool-center/tool-center/internal/application/task"
-	"github.com/cli-tool-center/tool-center/internal/domain/settings"
-	"github.com/cli-tool-center/tool-center/internal/infrastructure/events"
-	"github.com/cli-tool-center/tool-center/internal/infrastructure/filesystem"
-	infraSettings "github.com/cli-tool-center/tool-center/internal/infrastructure/persistence/settings"
-	processInfra "github.com/cli-tool-center/tool-center/internal/infrastructure/process"
-	"github.com/cli-tool-center/tool-center/internal/infrastructure/repositories"
+	"github.com/gududege/tool-center/internal/adapter/wails"
+	appPlugin "github.com/gududege/tool-center/internal/application/plugin"
+	appRegistry "github.com/gududege/tool-center/internal/application/registry"
+	appSettings "github.com/gududege/tool-center/internal/application/settings"
+	appTask "github.com/gududege/tool-center/internal/application/task"
+	"github.com/gududege/tool-center/internal/domain/settings"
+	"github.com/gududege/tool-center/internal/infrastructure/events"
+	"github.com/gududege/tool-center/internal/infrastructure/filesystem"
+	infraSettings "github.com/gududege/tool-center/internal/infrastructure/persistence/settings"
+	processInfra "github.com/gududege/tool-center/internal/infrastructure/process"
+	"github.com/gududege/tool-center/internal/infrastructure/repositories"
 )
 
 // WindowSizer abstracts window size reading (implemented by wails v3's application.Window,
@@ -48,6 +49,10 @@ type App struct {
 	PluginSvc  *appPlugin.Service
 	PluginApi  *wails.PluginApi
 
+	// Plugin registry (browse/install from registry.json; installs into PluginDirectory)
+	RegistrySvc *appRegistry.Service
+	RegistryApi *wails.RegistryApi
+
 	// Task
 	TaskRepo *repositories.MemoryTaskRepository
 	TaskSvc  *appTask.Service
@@ -66,7 +71,7 @@ type App struct {
 
 // Initialize initializes all dependencies.
 //
-// pluginSchema is the embedded plugins/plugin.schema.json: the contract every plugin.json is
+// pluginSchema is the embedded plugin.schema.json: the contract every plugin.json is
 // validated against at load time, so it ships inside the binary instead of next to the plugins.
 func Initialize(pluginSchema []byte) (*App, error) {
 	// compile-time interface compliance check
@@ -82,7 +87,6 @@ func Initialize(pluginSchema []byte) (*App, error) {
 		slog.Warn("load settings", "error", err)
 	}
 	settingsSvc := appSettings.NewService(settingsRepo)
-	settingsApi := wails.NewSettingsApi(settingsSvc)
 	cfg, _ := settingsSvc.GetSettings()
 
 	// 2. Event Bus
@@ -98,14 +102,40 @@ func Initialize(pluginSchema []byte) (*App, error) {
 		return nil, err
 	}
 	paramBuilder := processInfra.NewParameterBuilder()
-	processRunner := processInfra.NewRunner(cfg.RunnerPaths, cfg.RunnerOptions)
+	processRunner := processInfra.NewRunner()
 
 	// 5. Application Services
-	pluginSvc := appPlugin.NewService(pluginRepo, pluginLoader, eventBus, cfg)
-	taskSvc := appTask.NewService(taskRepo, pluginRepo, processRunner, paramBuilder, eventBus, cfg.MaxOutputLines, cfg.RunnerPaths, cfg.RunnerOptions)
+	pluginSvc := appPlugin.NewService(pluginRepo, pluginLoader, eventBus, settingsSvc.GetSettings)
+	// The proxy is read live for every run: a change in Settings applies to the next task without a
+	// restart. Running tasks keep the environment they were started with.
+	proxyProvider := func() (settings.ProxySettings, error) {
+		current, err := settingsSvc.GetSettings()
+		if err != nil {
+			return settings.ProxySettings{}, err
+		}
+		return current.Proxy, nil
+	}
+	// Interpreter paths/options follow the same rule: read per task, so the Interpreter tab takes
+	// effect on the next run instead of requiring a restart.
+	runnerConfigProvider := func() (map[string]string, map[string]string, error) {
+		current, err := settingsSvc.GetSettings()
+		if err != nil {
+			return nil, nil, err
+		}
+		return current.RunnerPaths, current.RunnerOptions, nil
+	}
+	taskSvc := appTask.NewService(taskRepo, pluginRepo, processRunner, paramBuilder, eventBus, cfg.MaxOutputLines, runnerConfigProvider, proxyProvider)
+	// The registry service refuses to touch a plugin whose tasks are still running, so it reads the
+	// live per-plugin count from the task service.
+	registrySvc := appRegistry.NewService(settingsSvc.GetSettings, pluginSvc, taskSvc.CountActiveForPlugin)
 
 	// 6. Wails APIs
+	// The settings and registry APIs refuse directory changes while a task is still active (and the
+	// settings API also while a plugin install or registry pull is in flight), so they read the live
+	// state from those services instead of a snapshot.
+	settingsApi := wails.NewSettingsApi(settingsSvc, taskSvc.CountActive, registrySvc.Busy)
 	pluginApi := wails.NewPluginApi(pluginSvc)
+	registryApi := wails.NewRegistryApi(registrySvc, taskSvc.CountActive)
 	taskApi := wails.NewTaskApi(taskSvc)
 	systemApi := wails.NewSystemApi()
 	fontApi := wails.NewFontApi()
@@ -132,6 +162,8 @@ func Initialize(pluginSchema []byte) (*App, error) {
 		PluginRepo:       pluginRepo,
 		PluginSvc:        pluginSvc,
 		PluginApi:        pluginApi,
+		RegistrySvc:      registrySvc,
+		RegistryApi:      registryApi,
 		TaskRepo:         taskRepo,
 		TaskSvc:          taskSvc,
 		TaskApi:          taskApi,
@@ -193,15 +225,7 @@ func (a *App) saveWindowSize(win WindowSizer) {
 		return
 	}
 
-	settings, err := a.SettingsSvc.GetSettings()
-	if err != nil {
-		slog.Error("get settings for window size", "error", err)
-		return
-	}
-
-	settings.WindowWidth = w
-	settings.WindowHeight = h
-	if err := a.SettingsSvc.SaveSettings(settings); err != nil {
+	if err := a.SettingsSvc.UpdateWindowSize(w, h); err != nil {
 		slog.Error("save window size", "error", err)
 		return
 	}

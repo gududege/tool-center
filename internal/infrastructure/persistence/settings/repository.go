@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	domainSettings "github.com/cli-tool-center/tool-center/internal/domain/settings"
+	domainSettings "github.com/gududege/tool-center/internal/domain/settings"
+	"github.com/gududege/tool-center/internal/infrastructure/secret"
 )
 
 // Repository is a file-based settings repository implementation
@@ -52,6 +53,15 @@ func (r *Repository) Load() error {
 	if s.RunnerOptions == nil {
 		s.RunnerOptions = defaults.RunnerOptions
 	}
+	if s.RegistryProxy.GitHubPrefixes == nil {
+		s.RegistryProxy.GitHubPrefixes = domainSettings.DefaultGitHubPrefixes()
+	}
+	// Proxy credentials are stored obfuscated; the in-memory settings (and therefore the DTO sent to
+	// the settings form) always carry plain text.
+	s.Proxy = s.Proxy.Normalized()
+	s.Proxy.Password = secret.Open(s.Proxy.Password)
+	s.RegistryProxy = s.RegistryProxy.Normalized()
+	s.RegistryProxy.Password = secret.Open(s.RegistryProxy.Password)
 	r.settings = &s
 	return nil
 }
@@ -61,21 +71,51 @@ func (r *Repository) Get() (*domainSettings.Settings, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	s := *r.settings
-	return &s, nil
+	return cloneSettings(r.settings), nil
+}
+
+// Update applies mutate to a copy of the current settings and saves the result, all under the
+// repository lock. Callers that only own a few fields (open tabs, window size) must use Update
+// instead of Get+Save: otherwise a save built from a stale snapshot can silently revert fields
+// written by another caller in between. When mutate returns an error nothing is written.
+func (r *Repository) Update(mutate func(*domainSettings.Settings) error) error {
+	if mutate == nil {
+		return fmt.Errorf("update settings: mutate func is nil")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	next := cloneSettings(r.settings)
+	if err := mutate(next); err != nil {
+		return err
+	}
+	return r.saveLocked(next)
 }
 
 // Save saves the settings
 func (r *Repository) Save(s *domainSettings.Settings) error {
+	if s == nil {
+		return fmt.Errorf("save settings: settings is nil")
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	return r.saveLocked(cloneSettings(s))
+}
+
+func (r *Repository) saveLocked(s *domainSettings.Settings) error {
 	dir := filepath.Dir(r.filePath)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("create settings dir: %w", err)
 	}
 
-	data, err := json.MarshalIndent(s, "", "  ")
+	// Seal the credentials on a copy: the repository cache keeps plain text so the settings form can
+	// show the existing value again.
+	persisted := cloneSettings(s)
+	persisted.Proxy.Password = secret.Seal(persisted.Proxy.Password)
+	persisted.RegistryProxy.Password = secret.Seal(persisted.RegistryProxy.Password)
+
+	data, err := json.MarshalIndent(persisted, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal settings: %w", err)
 	}
@@ -84,7 +124,66 @@ func (r *Repository) Save(s *domainSettings.Settings) error {
 		return fmt.Errorf("write settings file: %w", err)
 	}
 
-	copied := *s
-	r.settings = &copied
+	r.settings = s
 	return nil
+}
+
+// cloneSettings makes a copy that does not share the mutable maps/slices with the stored value,
+// so a caller can modify the result without touching the repository cache.
+func cloneSettings(s *domainSettings.Settings) *domainSettings.Settings {
+	if s == nil {
+		return domainSettings.DefaultSettings()
+	}
+	copied := *s
+	if s.RunnerPaths != nil {
+		copied.RunnerPaths = make(map[string]string, len(s.RunnerPaths))
+		for k, v := range s.RunnerPaths {
+			copied.RunnerPaths[k] = v
+		}
+	}
+	if s.RunnerOptions != nil {
+		copied.RunnerOptions = make(map[string]string, len(s.RunnerOptions))
+		for k, v := range s.RunnerOptions {
+			copied.RunnerOptions[k] = v
+		}
+	}
+	if s.OpenTabs != nil {
+		copied.OpenTabs = make([]domainSettings.OpenTab, len(s.OpenTabs))
+		for i, tab := range s.OpenTabs {
+			copied.OpenTabs[i] = tab
+			copied.OpenTabs[i].FormData = cloneFormData(tab.FormData)
+		}
+	}
+	if s.RegistryProxy.GitHubPrefixes != nil {
+		copied.RegistryProxy.GitHubPrefixes = append([]string(nil), s.RegistryProxy.GitHubPrefixes...)
+	}
+	return &copied
+}
+
+// cloneFormData deep-copies the raw RJSF form values. Nested objects/slices are cloned as well,
+// otherwise a caller could mutate the repository cache through a nested value.
+func cloneFormData(in map[string]any) map[string]any {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = cloneValue(v)
+	}
+	return out
+}
+
+func cloneValue(v any) any {
+	switch value := v.(type) {
+	case map[string]any:
+		return cloneFormData(value)
+	case []any:
+		out := make([]any, len(value))
+		for i, item := range value {
+			out[i] = cloneValue(item)
+		}
+		return out
+	default:
+		return v
+	}
 }

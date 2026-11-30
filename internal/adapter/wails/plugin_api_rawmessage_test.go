@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	domainPlugin "github.com/cli-tool-center/tool-center/internal/domain/plugin"
-	"github.com/cli-tool-center/tool-center/internal/infrastructure/filesystem"
+	domainPlugin "github.com/gududege/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/infrastructure/filesystem"
 )
 
 // callbackMessage replicates the structure Wails dispatcher uses to return results:
@@ -22,15 +22,15 @@ type callbackMessage struct {
 	Err        string      `json:"err,omitempty"`
 }
 
-// loadTiaExport loads the real tia-export plugin and returns the full domain Plugin.
+// loadTiaExport loads the tia-export fixture and returns the full domain Plugin.
 func loadTiaExport(t *testing.T) *domainPlugin.Plugin {
 	t.Helper()
-	// The plugins directory is relative to the repository root. go test's working directory is the package directory.
-	dir, err := filepath.Abs(filepath.Join("..", "..", "..", "plugins", "windows-amd64"))
+	// Plugins live in a separate repository now; the fixture keeps this test hermetic.
+	dir, err := filepath.Abs("testdata")
 	if err != nil {
 		t.Fatal(err)
 	}
-	schemaPath, err := filepath.Abs(filepath.Join("..", "..", "..", "plugins", "plugin.schema.json"))
+	schemaPath, err := filepath.Abs(filepath.Join("..", "..", "..", "plugin.schema.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,14 +47,14 @@ func loadTiaExport(t *testing.T) *domainPlugin.Plugin {
 		t.Fatalf("load plugins: %v", err)
 	}
 	if len(issues) != 0 {
-		t.Fatalf("real plugins reported issues: %v", issues)
+		t.Fatalf("fixture reported issues: %v", issues)
 	}
 	for _, p := range plugins {
 		if p.Metadata.ID == "tia-export" {
 			return p
 		}
 	}
-	t.Fatal("tia-export plugin not found in plugins/")
+	t.Fatal("tia-export fixture not found in testdata/")
 	return nil
 }
 
@@ -109,6 +109,18 @@ func TestPluginDto_RawMessageSurvivesWailsMarshal(t *testing.T) {
 		t.Fatalf("unmarshal back: %v", err)
 	}
 	order := propertyOrderFromBytes(t, top.Result.Form.Schema)
+
+	// The form header is rendered from the plugin metadata; a root-level title/description in the
+	// field schema would make RJSF render a second heading and subtitle.
+	var schemaRoot map[string]json.RawMessage
+	if err := json.Unmarshal(top.Result.Form.Schema, &schemaRoot); err != nil {
+		t.Fatalf("parse form schema: %v", err)
+	}
+	for _, key := range []string{"title", "title_cn", "description", "description_cn"} {
+		if _, ok := schemaRoot[key]; ok {
+			t.Errorf("form.schema root repeats plugin metadata with %q", key)
+		}
+	}
 
 	want := []string{
 		"indir", "outdir", "exportMode", "keepFolderStructure", "incrementalUpdate", "maxWorkers",

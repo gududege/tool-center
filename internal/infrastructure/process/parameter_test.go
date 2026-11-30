@@ -3,7 +3,7 @@ package process
 import (
 	"testing"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/domain/plugin"
 )
 
 func TestParameterBuilder_Argument(t *testing.T) {

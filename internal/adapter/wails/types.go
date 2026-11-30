@@ -4,8 +4,12 @@ import "encoding/json"
 
 // PluginListDto is the payload of GetPlugins: the plugins that loaded plus the issues met while scanning.
 type PluginListDto struct {
-	Plugins []PluginSummaryDto    `json:"plugins"`
+	Plugins []PluginSummaryDto   `json:"plugins"`
 	Issues  []PluginLoadIssueDto `json:"issues"`
+	// ScanError is non-empty when the last scan itself failed (unreadable plugin directory), as
+	// opposed to a successful scan that found no plugins. Restoring workspace tabs must not treat
+	// a failed scan as "every plugin was removed".
+	ScanError string `json:"scanError,omitempty"`
 }
 
 // PluginLoadIssueDto describes something that happened to one plugin during the scan.
@@ -76,6 +80,108 @@ type ParameterMappingDto struct {
 	DefaultValue any    `json:"defaultValue,omitempty"`
 }
 
+// RegistryPluginDto is one plugin advertised by a registry.
+type RegistryPluginDto struct {
+	ID               string   `json:"id"`
+	Name             string   `json:"name"`
+	Description      string   `json:"description,omitempty"`
+	Group            []string `json:"group,omitempty"`
+	Version          string   `json:"version"`
+	InstalledVersion string   `json:"installedVersion,omitempty"`
+	Platforms        []string `json:"platforms"`
+	// RegistryName is the configured name of the registry advertising this entry.
+	RegistryName string `json:"registryName"`
+}
+
+// RegistryIssueDto is a registry or registry entry that could not be used. Code lets the UI pick a
+// short localized message; Reason carries the raw detail.
+type RegistryIssueDto struct {
+	Registry string `json:"registry,omitempty"`
+	Plugin   string `json:"plugin,omitempty"`
+	Code     string `json:"code,omitempty"`
+	Reason   string `json:"reason"`
+}
+
+// RegistryPluginListDto is the plugin listing returned to the UI.
+type RegistryPluginListDto struct {
+	Plugins []RegistryPluginDto `json:"plugins"`
+	Issues  []RegistryIssueDto  `json:"issues"`
+}
+
+// PluginUpdateDto is one registry offering a version other than the installed one.
+type PluginUpdateDto struct {
+	RegistryName string `json:"registryName"`
+	Version      string `json:"version"`
+}
+
+// InstalledPluginDto is one locally installed plugin joined with every registry offer for its id.
+// Registry is empty for plugins that were not installed from a currently configured registry.
+type InstalledPluginDto struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Description string            `json:"description,omitempty"`
+	Group       []string          `json:"group,omitempty"`
+	Version     string            `json:"version"`
+	Registry    string            `json:"registry,omitempty"`
+	Updates     []PluginUpdateDto `json:"updates"`
+	InstalledAt string            `json:"installedAt,omitempty"`
+}
+
+// InstalledPluginListDto is the installed plugin listing.
+type InstalledPluginListDto struct {
+	Plugins []InstalledPluginDto `json:"plugins"`
+}
+
+// RegistryInstallResultDto reports whether an install wrote files, needs confirmation because the
+// id is already installed, or was refused because the plugin is running.
+type RegistryInstallResultDto struct {
+	Status string             `json:"status"`
+	Plugin *RegistryPluginDto `json:"plugin,omitempty"`
+}
+
+// RegistryDto is one configured plugin source.
+type RegistryDto struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	AddedAt string `json:"addedAt,omitempty"`
+}
+
+// RegistryListDto is the configured registry listing.
+type RegistryListDto struct {
+	Registries []RegistryDto `json:"registries"`
+}
+
+// RegistryAddResultDto reports what adding one registry wrote.
+type RegistryAddResultDto struct {
+	Name    string `json:"name"`
+	Plugins int    `json:"plugins"`
+	Path    string `json:"path"`
+}
+
+// RegistryDirectoryStateDto reports what changing the registry directory would affect.
+type RegistryDirectoryStateDto struct {
+	Same       bool `json:"same"`
+	OldHasData bool `json:"oldHasData"`
+	NewHasData bool `json:"newHasData"`
+}
+
+// GitHubProxyProbeDto is the result of testing one GitHub mirror prefix. LatencyMs is the time to
+// first byte; Error is empty when the probe succeeded.
+type GitHubProxyProbeDto struct {
+	Prefix    string `json:"prefix"`
+	OK        bool   `json:"ok"`
+	Status    int    `json:"status,omitempty"`
+	LatencyMs int64  `json:"latencyMs"`
+	Error     string `json:"error,omitempty"`
+}
+
+// RegistryMigrationResultDto reports what a registry directory change did, counted in files.
+type RegistryMigrationResultDto struct {
+	Migrated int `json:"migrated"`
+	Skipped  int `json:"skipped"`
+	Deleted  int `json:"deleted"`
+}
+
 // TaskDto is the task DTO
 type TaskDto struct {
 	ID        string `json:"id"`
@@ -97,20 +203,58 @@ type OutputEventDto struct {
 
 // SettingsDto is the settings DTO
 type SettingsDto struct {
-	Theme            string            `json:"theme"`
-	AccentColor      string            `json:"accentColor,omitempty"`
-	FontFamily       string            `json:"fontFamily,omitempty"`
-	MonoFontFamily   string            `json:"monoFontFamily,omitempty"`
-	FontSize         int               `json:"fontSize,omitempty"`
-	FontWeight       int               `json:"fontWeight,omitempty"`
-	PluginDirectory  string            `json:"pluginDirectory"`
-	Language         string            `json:"language,omitempty"`
-	SidebarCollapsed bool              `json:"sidebarCollapsed"`
-	SidebarSize      int               `json:"sidebarSize"`
-	BottomPanelSize  int               `json:"bottomPanelSize"`
-	BottomTab        string            `json:"bottomTab"`
-	RunnerPaths      map[string]string `json:"runnerPaths,omitempty"`
-	RunnerOptions    map[string]string `json:"runnerOptions,omitempty"`
+	Theme             string            `json:"theme"`
+	AccentColor       string            `json:"accentColor,omitempty"`
+	FontFamily        string            `json:"fontFamily,omitempty"`
+	MonoFontFamily    string            `json:"monoFontFamily,omitempty"`
+	FontSize          int               `json:"fontSize,omitempty"`
+	FontWeight        int               `json:"fontWeight,omitempty"`
+	PluginDirectory   string            `json:"pluginDirectory"`
+	RegistryDirectory string            `json:"registryDirectory"`
+	Language          string            `json:"language,omitempty"`
+	SidebarCollapsed  bool              `json:"sidebarCollapsed"`
+	SidebarSize       int               `json:"sidebarSize"`
+	BottomPanelSize   int               `json:"bottomPanelSize"`
+	BottomTab         string            `json:"bottomTab"`
+	RunnerPaths       map[string]string `json:"runnerPaths,omitempty"`
+	RunnerOptions     map[string]string `json:"runnerOptions,omitempty"`
+	// Proxy and RegistryProxy are nil when the caller does not own them; SaveSettings keeps the
+	// stored value in that case.
+	Proxy         *ProxySettingsDto         `json:"proxy,omitempty"`
+	RegistryProxy *RegistryProxySettingsDto `json:"registryProxy,omitempty"`
+	// OpenTabs is the workspace tab layout from the last run. It is written only by SaveOpenTabs;
+	// SaveSettings always keeps the stored value.
+	OpenTabs    []OpenTabDto `json:"openTabs,omitempty"`
+	ActiveTabID string       `json:"activeTabId,omitempty"`
+}
+
+// ProxySettingsDto is the proxy injected into plugin child processes.
+type ProxySettingsDto struct {
+	Mode     string `json:"mode"`
+	Protocol string `json:"protocol,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// RegistryProxySettingsDto is the proxy used for registry and plugin downloads.
+type RegistryProxySettingsDto struct {
+	Mode           string   `json:"mode"`
+	GitHubPrefixes []string `json:"githubPrefixes,omitempty"`
+	Protocol       string   `json:"protocol,omitempty"`
+	Host           string   `json:"host,omitempty"`
+	Port           int      `json:"port,omitempty"`
+	Username       string   `json:"username,omitempty"`
+	Password       string   `json:"password,omitempty"`
+}
+
+// OpenTabDto is one open plugin form tab persisted in settings.json.
+type OpenTabDto struct {
+	ID       string         `json:"id"`
+	PluginID string         `json:"pluginId"`
+	Name     string         `json:"name"`
+	FormData map[string]any `json:"formData,omitempty"`
 }
 
 // SystemInfoDto is the system info DTO
@@ -181,6 +325,7 @@ type ValidationErrorDto struct {
 type PluginHistoryEntryDto struct {
 	Timestamp string         `json:"timestamp"`
 	Label     string         `json:"label"`
+	TabName   string         `json:"tabName,omitempty"`
 	FormData  map[string]any `json:"formData"`
 }
 

@@ -36,6 +36,8 @@ describe('pluginStore', () => {
       plugins: [],
       pluginCache: {},
       loading: false,
+      initialized: false,
+      scanError: '',
       error: null,
       reloadCount: 0,
     })
@@ -162,7 +164,7 @@ describe('pluginStore', () => {
 
   it('reloadPlugins reloads and returns count', async () => {
     vi.mocked(pluginApi.reloadPlugins).mockResolvedValue({ count: 2 })
-    vi.mocked(pluginApi.getPlugins).mockResolvedValue(mockPlugins)
+    vi.mocked(pluginApi.getPlugins).mockResolvedValue({ plugins: mockPlugins, issues: [] })
 
     expect(usePluginStore.getState().reloadCount).toBe(0)
 
@@ -180,4 +182,28 @@ describe('pluginStore', () => {
     const state = usePluginStore.getState()
     expect(state.error).toBe('Backend offline')
   })
+  it('keeps initialized false when the plugin list call fails', async () => {
+    vi.mocked(pluginApi.getPlugins).mockRejectedValue(new Error('backend offline'))
+
+    await usePluginStore.getState().fetchPlugins()
+
+    const state = usePluginStore.getState()
+    expect(state.initialized).toBe(false)
+    expect(state.error).toBe('backend offline')
+  })
+
+  it('passes the scan error through for tab restore', async () => {
+    vi.mocked(pluginApi.getPlugins).mockResolvedValue({
+      plugins: [],
+      issues: [],
+      scanError: 'load plugins from ./plugins: permission denied',
+    })
+
+    await usePluginStore.getState().fetchPlugins()
+
+    const state = usePluginStore.getState()
+    expect(state.initialized).toBe(true)
+    expect(state.scanError).toContain('permission denied')
+  })
+
 })

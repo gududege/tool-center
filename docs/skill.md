@@ -2,26 +2,41 @@
 
 **Project:** CLI Tool Center
 **Version:** 2.0
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-11-30
 
 ---
 
 ## 1. Directory template
 
 ```text
-plugins/<platform>/<plugin-id>/
+plugins/<plugin-id>/            (installed plugin: exactly one copy per id)
 ├── plugin.json          (metadata + form definition + CLI mapping)
 ├── <executable>
 └── README.md
 ```
 
-`<platform>` is one of `windows-amd64`, `linux-amd64`, `darwin-arm64` in this repository.
+Plugins are distributed from `gududege/tool-center-plugins`. There a plugin also has a
+`manifest.json` (version + file list with checksums) and, when the files differ per platform,
+one subdirectory per platform:
+
+```text
+plugins/<plugin-id>/
+├── manifest.json
+├── windows-amd64/{plugin.json,<executable>}
+└── linux-amd64/{plugin.json,<executable>}
+```
+
+Platform directory names are `windows-amd64`, `linux-amd64` and `darwin-arm64`; a single flat
+file set (`plugin.json` next to the artifacts) is used when one copy works everywhere.
 At runtime the app walks the configured plugin directory **recursively** and loads every
-`plugin.json` it finds, so the nesting in between is free-form; a packaged build ships
-`plugins/<plugin-id>/` (no platform level) next to the executable. Plugin ids must be unique
+`plugin.json` it finds, so the nesting in between is free-form. Plugin ids must be unique
 across the whole tree — the last definition scanned wins and every overwrite shows a warning toast.
 Set the directory under **Settings → Plugins** (default `./plugins`, relative to the working
 directory); the sidebar reload button reloads the plugin list without restarting the app.
+The supported install path is the **Plugins Manager** in the app: the repository publishes an
+aggregate `registry.json`, and each plugin's `manifest.json` lists its per-platform files with
+checksums. Installing writes `.install.json` next to `plugin.json`; a plugin copied in by hand
+still loads, it simply has no registry source or update badge.
 
 ---
 
@@ -62,7 +77,7 @@ directory); the sidebar reload button reloads the plugin list without restarting
 - Removed in 2.0: `author`, `homepage`, `icon`, `output`, `capabilities` and `navigation.order`; they are unknown keys and make the plugin fail to load.
 - `runner` is one of `binary` (default), `cmd`, `bat`, `powershell`, `sh`, `python`, `nodejs`.
 - Localized fields (`name_cn`, `description_cn`, `group_cn`, `title_cn`, ...) are used when the UI language is Chinese.
-- Unknown keys are rejected: the file is validated against `plugins/plugin.schema.json`, which is compiled into the binary.
+- Unknown keys are rejected: the file is validated against `plugin.schema.json` (repository root), which is compiled into the binary.
 - The top-level `name` / `description` is the only form header; do not repeat `title` / `description` at the root of `form.schema`.
 
 ---
@@ -227,7 +242,7 @@ wails3 generate bindings -ts -i
 - Generic widgets use `options.widget`, not `options.format`.
 - A `switch` emits nothing when false; use `bool-option` or `dual-switch` when an explicit false must be passed.
 - Arrays render as a checkbox group by default; use `options.widget: select` for a multi-select dropdown.
-- History is saved only after form validation passes (latest 5 entries in `history.json`), independent of the run result.
+- History is saved only after form validation passes (latest 20 entries in `history.json`, each recording the tab name that ran it), independent of the run result.
 - **Every field must live inside a Group**, even a single discriminator selector; empty groups hide automatically.
 
 ---
@@ -235,5 +250,5 @@ wails3 generate bindings -ts -i
 ## 9. References
 
 - [Plugin Authoring Guide](./usage.md)
-- [Plugin JSON Schema](../plugins/plugin.schema.json)
+- [Plugin JSON Schema](../plugin.schema.json)
 - [RJSF Widgets](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/widgets)

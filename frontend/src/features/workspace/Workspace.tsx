@@ -1,19 +1,30 @@
-import React, { useMemo } from 'react'
+import { useRef, useState } from 'react'
 import { Wrench, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { useTabStore } from '../../stores/tabStore'
-import { useOutputStore } from '../../stores/outputStore'
 import { usePluginStore } from '../../stores/pluginStore'
 import { DynamicForm } from './DynamicForm'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { useT } from '../../contexts/TranslationContext'
-import { ansiToHtml } from '../../lib/ansiToHtml'
 import type { Tab } from '../../types'
+
+interface RenameState {
+  id: string
+  value: string
+}
 
 export function Workspace() {
   const { t } = useT()
-  const { tabs, activeTabId, activateTab, closeTab } = useTabStore()
+  const { tabs, activeTabId, activateTab, closeTab, renameTab, moveTab } = useTabStore()
   const reloadCount = usePluginStore((s) => s.reloadCount)
+
+  const [rename, setRename] = useState<RenameState | null>(null)
+  const cancelRenameRef = useRef(false)
+
+  // Drag & drop reorder (native HTML5 DnD: no extra dependency for a desktop-only tab bar)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null)
+  const [dropBefore, setDropBefore] = useState(true)
 
   if (tabs.length === 0) {
     return (
@@ -28,88 +39,145 @@ export function Workspace() {
     )
   }
 
+  const startRename = (tab: Tab) => {
+    cancelRenameRef.current = false
+    setRename({ id: tab.id, value: tab.name })
+  }
+
+  const commitRename = () => {
+    if (!rename) return
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false
+      setRename(null)
+      return
+    }
+    const result = renameTab(rename.id, rename.value)
+    if (!result.ok) {
+      if (result.reason === 'empty') toast.error(t('tab.rename_empty'))
+      else if (result.reason === 'duplicate') toast.error(t('tab.rename_duplicate'))
+      else toast.error(t('tab.rename_too_long'))
+    }
+    setRename(null)
+  }
+
+  const dropOn = (targetId: string, before: boolean) => {
+    if (!dragId || dragId === targetId) return
+    const from = tabs.findIndex((tab) => tab.id === dragId)
+    const target = tabs.findIndex((tab) => tab.id === targetId)
+    if (from === -1 || target === -1) return
+    let insertAt = before ? target : target + 1
+    if (from < insertAt) insertAt -= 1
+    moveTab(dragId, insertAt)
+  }
+
+  const resetDrag = () => {
+    setDragId(null)
+    setDropTargetId(null)
+  }
+
   return (
     <div className="flex h-full flex-col">
-      {/* Tab bar (browser-style closable tabs: custom-drawn but using theme tokens) */}
-      <div className="flex items-center border-b border-border">
-          <div className="flex overflow-x-auto">
-            {tabs.map((tab) => (
-              <div
-                key={tab.id}
-                className={cn(
-                  'group flex items-center gap-1.5 px-3.5 py-2.5 text-xs cursor-pointer select-none',
-                  'border-r border-border transition-colors',
-                  activeTabId === tab.id
-                    ? 'bg-background text-foreground'
-                    : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                )}
-                onClick={() => activateTab(tab.id)}
-              >
-                <span>{tab.title}</span>
-                {tab.dirty && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />}
-                <button
-                  className="ml-1 rounded-sm opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    closeTab(tab.id)
+      {/* Browser-style closable tabs: double-click a name to rename, drag to reorder */}
+      <div className="flex items-center border-b border-border p-1">
+        {/* The scroller keeps 4px of padding so the drop indicator on the first/last tab is not
+            clipped by the overflow container; the outer padding adds the rest of the gap. */}
+        <div className="flex gap-1.5 overflow-x-auto px-1">
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              draggable={rename?.id !== tab.id}
+              className={cn(
+                'group relative flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs cursor-pointer select-none transition-colors',
+                activeTabId === tab.id
+                  ? 'border-primary bg-background text-foreground shadow-sm'
+                  : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
+                dragId === tab.id && 'opacity-50',
+              )}
+              onClick={() => activateTab(tab.id)}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                startRename(tab)
+              }}
+              onDragStart={(e) => {
+                setDragId(tab.id)
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', tab.id)
+              }}
+              onDragEnd={resetDrag}
+              onDragOver={(e) => {
+                if (!dragId || dragId === tab.id) return
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'move'
+                const rect = e.currentTarget.getBoundingClientRect()
+                setDropTargetId(tab.id)
+                setDropBefore(e.clientX < rect.left + rect.width / 2)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                const rect = e.currentTarget.getBoundingClientRect()
+                dropOn(tab.id, e.clientX < rect.left + rect.width / 2)
+                resetDrag()
+              }}
+            >
+              {dropTargetId === tab.id && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    'pointer-events-none absolute inset-y-1 w-0.5 rounded-full bg-primary',
+                    dropBefore ? '-left-[3px]' : '-right-[3px]',
+                  )}
+                />
+              )}
+              {rename?.id === tab.id ? (
+                <input
+                  value={rename.value}
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setRename({ id: tab.id, value: e.target.value })}
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      commitRename()
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      cancelRenameRef.current = true
+                      setRename(null)
+                    }
                   }}
-                  aria-label={`${t('common.close')} ${tab.title}`}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
+                  onBlur={commitRename}
+                  aria-label={t('tab.rename')}
+                  className="w-32 rounded-sm border border-input bg-background px-1 py-0.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring/50"
+                />
+              ) : (
+                <span title={tab.name}>{tab.name}</span>
+              )}
+              <button
+                className="ml-1 rounded-sm opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  closeTab(tab.id)
+                }}
+                aria-label={`${t('common.close')} ${tab.name}`}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
         </div>
+      </div>
 
-      {/* Tab content */}
+      {/* Tab content: every tab stays mounted (hidden when inactive) so switching is instant */}
       <div className="flex-1 overflow-hidden">
         {tabs.map((tab) => (
           <div
             key={tab.id}
             className={`h-full ${activeTabId === tab.id ? 'block' : 'hidden'}`}
           >
-            {tab.taskId && tab.pluginId.startsWith('output-') ? (
-              <OutputTab tab={tab} />
-            ) : (
-              <DynamicForm key={`${tab.id}-${reloadCount}`} tab={tab} />
-            )}
+            <DynamicForm key={`${tab.id}-${reloadCount}`} tab={tab} />
           </div>
         ))}
       </div>
     </div>
   )
 }
-
-/**
- * Output tab — read-only log viewer
- */
-const OutputTab = React.memo(function OutputTab({ tab }: { tab: Tab }) {
-  const { t } = useT()
-  const outputLines = useOutputStore((s) => tab.taskId ? s.outputs[tab.taskId] ?? [] : [])
-  const htmlLines = useMemo(
-    () => outputLines.map((l) => ({ ...l, _html: ansiToHtml(l.message) })),
-    [outputLines],
-  )
-
-  return (
-    <div className="flex h-full flex-col p-5">
-      <h3 className="mb-3 text-sm font-medium">{t('panel.output')}: {tab.title}</h3>
-      <ScrollArea className="min-h-0 flex-1 rounded-md border border-border bg-card p-4 font-mono text-xs">
-        {htmlLines.length === 0 ? (
-          <p className="text-muted-foreground">{t('output.no_output')}</p>
-        ) : (
-          htmlLines.map((line, i) => (
-            <div key={`${line.timestamp}-${i}`} className="whitespace-pre-wrap">
-              <span className="text-muted-foreground">[{line.timestamp?.slice(11, 19) ?? '--:--:--'}]</span>{' '}
-              <span
-                className={line.level === 'error' || line.level === 'warn' ? 'text-destructive' : ''}
-                dangerouslySetInnerHTML={{ __html: line._html }}
-              />
-            </div>
-          ))
-        )}
-      </ScrollArea>
-    </div>
-  )
-})

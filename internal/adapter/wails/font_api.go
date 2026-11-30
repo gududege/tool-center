@@ -3,7 +3,7 @@ package wails
 import (
 	"sync"
 
-	"github.com/cli-tool-center/tool-center/internal/infrastructure/fonts"
+	"github.com/gududege/tool-center/internal/infrastructure/fonts"
 )
 
 // FontInfoDto is a system font DTO (used by the font dropdown on the settings page)

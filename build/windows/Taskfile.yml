@@ -43,6 +43,7 @@ tasks:
             ref: .OBFUSCATED
           DEV:
             ref: .DEV
+      - task: common:update:build-assets
       - task: common:generate:icons
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
@@ -71,6 +72,7 @@ tasks:
         vars:
           OBFUSCATED:
             ref: .OBFUSCATED
+      - task: common:update:build-assets
       - task: common:generate:icons
     preconditions:
       - sh: docker info > /dev/null 2>&1

@@ -17,8 +17,8 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@bindings/*": ["./bindings/github.com/cli-tool-center/tool-center/internal/adapter/wails/*"],
-      "@bindings-root/*": ["./bindings/github.com/cli-tool-center/tool-center/*"]
+      "@bindings/*": ["./bindings/github.com/gududege/tool-center/internal/adapter/wails/*"],
+      "@bindings-root/*": ["./bindings/github.com/gududege/tool-center/*"]
     },
     "baseUrl": "."
   },

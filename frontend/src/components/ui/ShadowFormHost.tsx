@@ -91,6 +91,8 @@ export interface ShadowFormHostProps {
   onChange: (formData: Record<string, unknown>) => void
   formRef?: React.RefObject<any>
   widgets?: Record<string, any>
+  /** Custom RJSF fields (ui:field). Merged over the theme's default fields by withTheme. */
+  fields?: Record<string, any>
   templates?: Record<string, any>
   onSubmit?: (formData: Record<string, unknown>) => void
 }
@@ -102,6 +104,7 @@ function ShadowFormContent({
   onChange,
   formRef,
   widgets,
+  fields,
   templates,
   onSubmit,
 }: Omit<ShadowFormHostProps, 'isDark'>) {
@@ -115,6 +118,7 @@ function ShadowFormContent({
       onSubmit={(e: any) => onSubmit?.(e.formData ?? {})}
       validator={validator}
       widgets={widgets}
+      fields={fields}
       templates={templates}
       experimental_defaultFormStateBehavior={{
         arrayMinItems: { populate: 'never' },
@@ -197,7 +201,7 @@ export function ShadowFormHost(props: ShadowFormHostProps) {
     rootRef.current?.render(renderInShadow)
     // renderInShadow is a new element on every render, so the deps only list the raw values that drive it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.schema, props.uiSchema, props.formData, props.onChange, props.onSubmit, props.widgets, props.templates, translation])
+  }, [props.schema, props.uiSchema, props.formData, props.onChange, props.onSubmit, props.widgets, props.fields, props.templates, translation])
 
   return <div ref={hostRef} className="h-full w-full" />
 }

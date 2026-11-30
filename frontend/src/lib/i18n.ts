@@ -32,11 +32,15 @@ export function getInitialLanguage(): string {
  */
 export function translate(key: string, vars?: Record<string, string>): string {
   const messages = loadMessages(getInitialLanguage())
-  let text = messages[key] ?? englishMessages[key] ?? key
-  if (vars) {
-    for (const [name, value] of Object.entries(vars)) {
-      text = text.split(`{${name}}`).join(value)
-    }
+  const text = messages[key] ?? englishMessages[key] ?? key
+  return vars ? fillTemplate(text, vars) : text
+}
+
+/** Fills `{name}` placeholders in an already-translated message (components' `t()` takes no vars). */
+export function fillTemplate(template: string, vars: Record<string, string>): string {
+  let text = template
+  for (const [name, value] of Object.entries(vars)) {
+    text = text.split(`{${name}}`).join(value)
   }
   return text
 }

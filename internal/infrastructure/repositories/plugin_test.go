@@ -3,7 +3,7 @@ package repositories
 import (
 	"testing"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
+	"github.com/gududege/tool-center/internal/domain/plugin"
 )
 
 func TestMemoryPluginRepository_SaveAndGet(t *testing.T) {

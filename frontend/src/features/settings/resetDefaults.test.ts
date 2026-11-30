@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { buildResetPatch } from './resetDefaults'
 import { DEFAULT_APPEARANCE } from '../../lib/appearance'
+import { DEFAULT_PROXY } from '../proxy/proxySchema'
 import {
   DEFAULT_PLUGIN_DIRECTORY,
+  DEFAULT_REGISTRY_DIRECTORY,
   DEFAULT_RUNNER_OPTIONS,
   DEFAULT_RUNNER_PATHS,
 } from './settingsSchema'
@@ -18,13 +20,15 @@ describe('buildResetPatch', () => {
       fontWeight: DEFAULT_APPEARANCE.fontWeight,
     })
     expect(patch).not.toHaveProperty('pluginDirectory')
+    expect(patch).not.toHaveProperty('registryDirectory')
     expect(patch).not.toHaveProperty('runnerPaths')
     expect(patch).not.toHaveProperty('runnerOptions')
   })
 
-  it('Plugins resets only the plugin directory', () => {
+  it('Plugins resets the plugin and registry directories', () => {
     expect(buildResetPatch('plugins')).toEqual({
       pluginDirectory: DEFAULT_PLUGIN_DIRECTORY,
+      registryDirectory: DEFAULT_REGISTRY_DIRECTORY,
     })
   })
 
@@ -35,6 +39,14 @@ describe('buildResetPatch', () => {
     expect(patch?.runnerPaths).not.toBe(DEFAULT_RUNNER_PATHS)
     expect(patch?.runnerOptions).not.toBe(DEFAULT_RUNNER_OPTIONS)
     expect(patch).not.toHaveProperty('accentColor')
+    expect(patch).not.toHaveProperty('pluginDirectory')
+  })
+
+  it('Proxy resets the plugin-process proxy only', () => {
+    const patch = buildResetPatch('proxy')
+    expect(patch).toEqual({ proxy: { ...DEFAULT_PROXY } })
+    expect(patch?.proxy).not.toBe(DEFAULT_PROXY)
+    expect(patch).not.toHaveProperty('registryProxy')
     expect(patch).not.toHaveProperty('pluginDirectory')
   })
 

@@ -44,8 +44,9 @@ export const pluginApi = {
 
   async saveHistory(
     pluginId: string,
+    tabName: string,
     data: Record<string, unknown>,
   ): Promise<void> {
-    await backend.SavePluginHistory(pluginId, data)
+    await backend.SavePluginHistory(pluginId, tabName, data)
   },
 }

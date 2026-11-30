@@ -4,7 +4,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/events"
+	"github.com/gududege/tool-center/internal/domain/events"
 )
 
 type InMemoryBus struct {

@@ -16,4 +16,14 @@ export const systemApi = {
   async openUrl(url: string): Promise<void> {
     await backend.OpenURL(url)
   },
+
+  /** Read a UTF-8 text file by path (used by the form Import action after the native open dialog) */
+  async readTextFile(path: string): Promise<string> {
+    return backend.ReadTextFile(path)
+  },
+
+  /** Write a UTF-8 text file by path (used by the form Export action after the native save dialog) */
+  async writeTextFile(path: string, content: string): Promise<void> {
+    await backend.WriteTextFile(path, content)
+  },
 }

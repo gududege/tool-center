@@ -19,17 +19,36 @@ import { useOutputStore } from '../../stores/outputStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { taskApi } from '../../services/taskApi'
 import { pluginApi } from '../../services/pluginApi'
+import { systemApi } from '../../services/systemApi'
+import { openFileDialog, saveFileDialog } from '../../services/dialogApi'
 import { ShadowFormHost, BorderedObjectFieldTemplate } from '../../components/ui/ShadowFormHost'
 import { FolderPickerWidget } from '../../components/widgets/FolderPickerWidget'
 import { FilePickerWidget } from '../../components/widgets/FilePickerWidget'
 import { SaveFilePickerWidget } from '../../components/widgets/SaveFilePickerWidget'
 import { buildCommand } from '../../lib/buildCommand'
 import { localizeSchema, localizeUiSchema } from '../../lib/pluginLocalization'
+import { formDataIssues } from '../../lib/formDataCompatibility'
+import { fillTemplate } from '../../lib/i18n'
 
 const customWidgets = {
   folderPicker: FolderPickerWidget,
   filePicker: FilePickerWidget,
   saveFilePicker: SaveFilePickerWidget,
+}
+
+const EMPTY_FORM_DATA: Record<string, unknown> = {}
+
+const IMPORT_FILTERS = [{ displayName: 'JSON', patterns: ['*.json'] }]
+
+/** Default export file name: the tab name with characters that are illegal in file names replaced. */
+function exportFileName(tabName: string): string {
+  const base = tabName.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'params'
+  return base.toLowerCase().endsWith('.json') ? base : `${base}.json`
+}
+
+function baseName(path: string): string {
+  const parts = path.split(/[\\/]/)
+  return parts[parts.length - 1] || path
 }
 
 interface DynamicFormProps {
@@ -39,14 +58,15 @@ interface DynamicFormProps {
 export function DynamicForm({ tab }: DynamicFormProps) {
   const { t, lang } = useT()
   const { fetchPlugin } = usePluginStore()
-  const { setTabTaskId, updateTabTitle } = useTabStore()
+  const setTabData = useTabStore((s) => s.setTabData)
+  const setTabTaskId = useTabStore((s) => s.setTabTaskId)
+  const formData = useTabStore((s) => s.tabs.find((item) => item.id === tab.id)?.formData) ?? EMPTY_FORM_DATA
   const { appendOutput } = useOutputStore()
   const settings = useSettingsStore((s) => s.settings)
 
   const [plugin, setPlugin] = useState<PluginDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [formData, setFormData] = useState<Record<string, unknown>>({})
   const [running, setRunning] = useState(false)
   const [previewEnabled, setPreviewEnabled] = useState(false)
   const [history, setHistory] = useState<PluginHistoryEntryDto[]>([])
@@ -56,9 +76,8 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   // default SubmitButton to trigger validation, so we hold the instance and call validateForm() manually.
   const formRef = useRef<any>(null)
 
-  // Track which plugin already had its schema defaults applied so we only fill
-  // defaults once per plugin/tab instance. After this, skipDefaults prevents
-  // RJSF from re-injecting defaults when the user clears a field.
+  // Track which tab already had its schema defaults applied so we only fill defaults once per tab
+  // instance. After this, skipDefaults prevents RJSF from re-injecting defaults when the user clears a field.
   const defaultsAppliedFor = useRef<string | null>(null)
 
   // Track the app's dark mode so the shadow form can mirror it.
@@ -69,7 +88,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   // ── Localize schema / uiSchema ──
   const localizedSchema = useMemo(() => {
     if (!plugin) return {}
-    const schema = plugin.form?.schema ?? {}
+    const schema = plugin.form.schema ?? {}
     return localizeSchema(schema, lang)
   }, [plugin, lang])
 
@@ -98,14 +117,14 @@ export function DynamicForm({ tab }: DynamicFormProps) {
     return () => { cancelled = true }
   }, [tab.pluginId])
 
-  // ── Apply schema defaults once per plugin instance ──
+  // ── Apply schema defaults once per tab instance ──
   const resolvedFormData = useMemo(() => {
     if (!plugin || !localizedSchema) return formData
-    if (defaultsAppliedFor.current === plugin.metadata.id) return formData
+    if (defaultsAppliedFor.current === tab.id) return formData
     const defaults = getDefaultFormState(validator, localizedSchema, {}, localizedSchema)
-    defaultsAppliedFor.current = plugin.metadata.id
+    defaultsAppliedFor.current = tab.id
     return { ...(defaults as Record<string, unknown> || {}), ...formData }
-  }, [plugin, localizedSchema, formData])
+  }, [plugin, localizedSchema, formData, tab.id])
 
   const runnerPaths = settings?.runnerPaths
   const runnerOptions = settings?.runnerOptions
@@ -113,13 +132,6 @@ export function DynamicForm({ tab }: DynamicFormProps) {
     () => buildCommand(plugin, resolvedFormData, runnerPaths, runnerOptions),
     [plugin, resolvedFormData, runnerPaths, runnerOptions],
   )
-
-  // ── Update tab title on language change ──
-  useEffect(() => {
-    if (!plugin) return
-    const localizedName = lang === 'zh' && plugin.metadata.name_cn ? plugin.metadata.name_cn : plugin.metadata.name
-    updateTabTitle(tab.id, localizedName)
-  }, [plugin, lang, tab.id, updateTabTitle])
 
   // ── Load historical output ──
   useEffect(() => {
@@ -139,9 +151,15 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   useEffect(() => {
     if (!plugin) return
     let cancelled = false
-    pluginApi.getHistory(plugin.metadata.id).then((entries) => {
-      if (!cancelled) setHistory(entries)
-    })
+    pluginApi.getHistory(plugin.metadata.id).then(
+      (entries) => {
+        if (!cancelled) setHistory(entries)
+      },
+      () => {
+        // A corrupt/unreadable history.json must not become an unhandled rejection.
+        if (!cancelled) setHistory([])
+      },
+    )
     return () => { cancelled = true }
   }, [plugin])
 
@@ -156,9 +174,10 @@ export function DynamicForm({ tab }: DynamicFormProps) {
       if (!ok) return
     }
 
-    // After validation passes, save the current parameters to history.json in the plugin directory (rolling, max 5 entries).
+    // After validation passes, save the current parameters to history.json in the plugin directory
+    // (rolling, max 20 entries). The tab name is recorded with the entry.
     try {
-      await pluginApi.saveHistory(plugin.metadata.id, resolvedFormData)
+      await pluginApi.saveHistory(plugin.metadata.id, tab.name, resolvedFormData)
       // Refresh the local history list after a successful save
       const updated = await pluginApi.getHistory(plugin.metadata.id)
       setHistory(updated)
@@ -181,12 +200,12 @@ export function DynamicForm({ tab }: DynamicFormProps) {
     } finally {
       setRunning(false)
     }
-  }, [plugin, formData, tab.id])
+  }, [plugin, resolvedFormData, tab.id, tab.name, setTabTaskId, t])
 
   const handleReset = useCallback(() => {
-    setFormData({})
+    setTabData(tab.id, {})
     setPreviewEnabled(false)
-  }, [])
+  }, [setTabData, tab.id])
 
   // ── Command preview toggle ──
   const handleTogglePreview = useCallback(() => {
@@ -194,41 +213,64 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   }, [])
 
   // ── Import / Export ──
-  const handleExport = useCallback(() => {
-    const json = JSON.stringify(formData, null, 2)
-    const blob = new Blob([json], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${plugin?.metadata.id ?? 'params'}-${Date.now()}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }, [formData, plugin])
-
-  const handleImport = useCallback(() => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = '.json'
-    input.onchange = () => {
-      const file = input.files?.[0]
-      if (!file) return
-      const reader = new FileReader()
-      reader.onload = () => {
-        try {
-          const data = JSON.parse(reader.result as string)
-          setFormData((prev) => ({ ...prev, ...data }))
-        } catch {
-          toast.error(t('toast.import_invalid'))
-        }
-      }
-      reader.readAsText(file)
+  // Both use the native dialogs and a small backend file API: a browser download has no UI inside
+  // WebView2, and the native path is what lets us report the exact success/failure.
+  const handleExport = useCallback(async () => {
+    if (!plugin) return
+    try {
+      const path = await saveFileDialog({
+        title: t('form.export'),
+        filters: IMPORT_FILTERS,
+        defaultName: exportFileName(tab.name),
+      })
+      if (!path) return
+      const finalPath = path.toLowerCase().endsWith('.json') ? path : `${path}.json`
+      await systemApi.writeTextFile(finalPath, JSON.stringify(resolvedFormData, null, 2))
+      toast.success(fillTemplate(t('toast.export_success'), { path: finalPath }))
+    } catch (err: any) {
+      toast.error(t('toast.export_failed'), { description: err?.message ?? String(err) })
     }
-    input.click()
-  }, [])
+  }, [plugin, resolvedFormData, t])
+
+  const handleImport = useCallback(async () => {
+    if (!plugin) return
+    try {
+      const path = await openFileDialog({
+        title: t('form.import'),
+        filters: IMPORT_FILTERS,
+      })
+      if (!path) return
+
+      const text = await systemApi.readTextFile(path)
+      let data: unknown
+      try {
+        data = JSON.parse(text)
+      } catch {
+        toast.error(t('toast.import_invalid'))
+        return
+      }
+      if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+        toast.error(t('toast.import_invalid'))
+        return
+      }
+      const issues = formDataIssues(plugin.form.schema, data)
+      if (issues.length > 0) {
+        toast.error(t('toast.import_schema_invalid'), { description: issues[0] })
+        return
+      }
+
+      // Import replaces the whole parameter set instead of merging into the current values.
+      setTabData(tab.id, data as Record<string, unknown>)
+      toast.success(fillTemplate(t('toast.import_success'), { name: baseName(path) }))
+    } catch (err: any) {
+      toast.error(t('toast.import_failed'), { description: err?.message ?? String(err) })
+    }
+  }, [plugin, setTabData, tab.id, t])
 
   const handleHistoryLoad = useCallback((entry: PluginHistoryEntryDto) => {
-    setFormData(entry.formData)
-  }, [])
+    setTabData(tab.id, entry.formData)
+    toast.success(fillTemplate(t('toast.history_loaded'), { label: entry.label }))
+  }, [setTabData, tab.id, t])
 
   if (loading) {
     return (
@@ -279,7 +321,7 @@ export function DynamicForm({ tab }: DynamicFormProps) {
             schema={localizedSchema}
             uiSchema={localizedUiSchema}
             formData={resolvedFormData}
-            onChange={(data) => setFormData(data)}
+            onChange={(data) => setTabData(tab.id, data)}
             formRef={formRef}
             widgets={customWidgets}
             templates={{
@@ -332,9 +374,9 @@ export function DynamicForm({ tab }: DynamicFormProps) {
                 {t('form.no_history')}
               </div>
             ) : (
-              history.map((entry) => (
+              history.map((entry, index) => (
                 <DropdownMenuItem
-                  key={entry.timestamp}
+                  key={`${entry.timestamp}-${index}`}
                   onClick={() => handleHistoryLoad(entry)}
                   title={entry.label}
                   className="text-xs"

@@ -4,8 +4,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/events"
-	domainOutput "github.com/cli-tool-center/tool-center/internal/domain/output"
+	"github.com/gududege/tool-center/internal/domain/events"
+	domainOutput "github.com/gududege/tool-center/internal/domain/output"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 

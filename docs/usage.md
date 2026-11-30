@@ -2,7 +2,7 @@
 
 **Project:** CLI Tool Center
 **Version:** 2.0
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-11-30
 
 ---
 
@@ -21,14 +21,18 @@ plugins/my-tool/
 3. Put the executable in the same directory.
 4. Reload plugins with the sidebar reload button (or restart CLI Tool Center); the plugin appears in the navigation tree.
 
-> In this repository plugins are grouped by platform (`plugins/windows-amd64/<id>`, ...).
-> The app walks the configured plugin directory **recursively** and loads every `plugin.json` it
-> finds, so the directory layout in between is up to you. In this repository set
-> **Settings → Plugins → Plugin directory** to `./plugins/<platform>` (for example
-> `./plugins/windows-amd64`): pointing it at the repository's `./plugins` also loads the other
-> platform copies, and the last definition scanned wins (directory order is lexical), so the
-> effective targets depend on which platform sorts last. Every overwrite shows a warning toast.
-> Release builds ship `plugins/<id>/` next to the executable, which the default `./plugins` resolves to.
+> Plugins are distributed from a separate repository (`gududege/tool-center-plugins`). A checkout
+> keeps platform variants under `plugins/<id>/<platform>/`, while an installed plugin has exactly one
+> copy per id in its own directory. Either way the app walks the configured plugin directory
+> **recursively** and loads every `plugin.json` it finds, so the layout in between is up to you; when
+> several files declare the same id the last one scanned wins (directory order is lexical) and each
+> overwrite shows a warning toast.
+>
+> In the app, installation goes through the **Plugins Manager** (sidebar footer): the repository
+> publishes an aggregate `registry.json`, and every plugin ships a `manifest.json` with its
+> per-platform files and checksums. Users pick the registry directory under **Settings → Plugins**;
+> installing writes `.install.json` next to `plugin.json` and enables update badges. A plugin
+> copied in by hand loads the same way but has no registry source.
 
 ---
 
@@ -579,7 +583,7 @@ Output:
 
 Every `plugin.json` is checked when plugins are scanned (startup and every sidebar reload):
 
-1. It must be valid JSON and satisfy `plugins/plugin.schema.json` — required keys present, `schemaVersion` exactly `"2.0"`, no unknown keys, `form.schema` / `form.uischema` **objects** rather than paths.
+1. It must be valid JSON and satisfy `plugin.schema.json` — required keys present, `schemaVersion` exactly `"2.0"`, no unknown keys, `form.schema` / `form.uischema` **objects** rather than paths.
 2. `form.schema` must itself be a valid JSON Schema (2020-12), so a typo such as `"reqiured"` is caught here.
 3. Fields referenced by `uischema` scopes or `execution.parameters` that do not exist in `form.schema.properties` are logged as warnings but do not block the plugin.
 
@@ -600,13 +604,13 @@ Other tips:
 
 1. **Widget has no effect**: verify `options.widget` / `options.folderPicker` in `form.uischema`, and reload plugins so the change is picked up.
 2. **Arguments are wrong**: toggle **Preview** in the workspace toolbar to inspect the generated command line live.
-3. **History**: after clicking Run and passing validation, the current parameters are saved to `history.json` in the plugin directory (latest 5 entries).
+3. **History**: after clicking Run and passing validation, the current parameters are saved to `history.json` in the plugin directory (latest 20 entries, each recording the tab name that ran it).
 
 ---
 
 ## 8. References
 
 - [Plugin Authoring Skill](./skill.md)
-- [Plugin JSON Schema](../plugins/plugin.schema.json)
+- [Plugin JSON Schema](../plugin.schema.json)
 - [RJSF Widgets documentation](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/widgets)
 - [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/schema)

@@ -2,14 +2,15 @@ package task
 
 import (
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/cli-tool-center/tool-center/internal/domain/events"
-	"github.com/cli-tool-center/tool-center/internal/domain/plugin"
-	domainProcess "github.com/cli-tool-center/tool-center/internal/domain/process"
-	domainTask "github.com/cli-tool-center/tool-center/internal/domain/task"
+	"github.com/gududege/tool-center/internal/domain/events"
+	"github.com/gududege/tool-center/internal/domain/plugin"
+	domainProcess "github.com/gududege/tool-center/internal/domain/process"
+	domainTask "github.com/gududege/tool-center/internal/domain/task"
 )
 
 // --- Stub implementations ---
@@ -72,16 +73,24 @@ type stubRunner struct {
 	mu      sync.Mutex
 	handler func(taskID string, line string, source string)
 	started map[string]bool
+	lastReq domainProcess.StartRequest
 }
 
 func (s *stubRunner) Start(processID string, req domainProcess.StartRequest) error {
 	s.mu.Lock()
 	s.started[processID] = true
+	s.lastReq = req
 	s.mu.Unlock()
 	if s.handler != nil {
 		s.handler(processID, "stub running: "+req.Target, "stdout")
 	}
 	return nil
+}
+
+func (s *stubRunner) lastRequest() domainProcess.StartRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastReq
 }
 
 func (s *stubRunner) Wait(processID string) (int, error) {
@@ -213,6 +222,63 @@ func TestService_RunPlugin(t *testing.T) {
 	}
 	if task.Status != domainTask.Completed {
 		t.Errorf("Status = %s, want %s (cancelling)", task.Status, domainTask.Completed)
+	}
+}
+
+func TestService_RunUsesLiveRunnerConfig(t *testing.T) {
+	runner := &stubRunner{started: make(map[string]bool)}
+	pluginRepo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{}}
+	stub := newStubPlugin()
+	stub.Execution.Runner = "powershell"
+	stub.Execution.Target = "demo.ps1"
+	pluginRepo.plugins["test-plugin"] = stub
+
+	var mu sync.Mutex
+	paths := map[string]string{"powershell": "pwsh-v1"}
+	options := map[string]string{"powershell": "-ExecutionPolicy Bypass -File"}
+	provider := func() (map[string]string, map[string]string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return paths, options, nil
+	}
+
+	svc := NewService(
+		&stubTaskRepo{tasks: make(map[string]*domainTask.Task)},
+		pluginRepo,
+		runner,
+		&stubParamBuilder{},
+		&eventCollector{},
+		1000,
+		provider,
+		nil,
+	)
+
+	run := func() domainProcess.StartRequest {
+		t.Helper()
+		taskID, err := svc.RunPlugin("test-plugin", nil)
+		if err != nil {
+			t.Fatalf("RunPlugin failed: %v", err)
+		}
+		waitForTask(t, svc, taskID)
+		return runner.lastRequest()
+	}
+
+	first := run()
+	if first.RunnerPath != "pwsh-v1" {
+		t.Errorf("RunnerPath = %q, want pwsh-v1", first.RunnerPath)
+	}
+	if want := []string{"-ExecutionPolicy", "Bypass", "-File"}; !reflect.DeepEqual(first.RunnerOptions, want) {
+		t.Errorf("RunnerOptions = %v, want %v", first.RunnerOptions, want)
+	}
+
+	// Saving the Interpreter tab must apply to the next run, without recreating the service.
+	mu.Lock()
+	paths = map[string]string{"powershell": "pwsh-v2"}
+	mu.Unlock()
+
+	second := run()
+	if second.RunnerPath != "pwsh-v2" {
+		t.Errorf("RunnerPath = %q, want the live value pwsh-v2", second.RunnerPath)
 	}
 }
 

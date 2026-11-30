@@ -3,11 +3,16 @@ import { toast } from 'sonner'
 import type { PluginDto, PluginLoadIssueDto, PluginSummaryDto } from '../types'
 import { pluginApi } from '../services/pluginApi'
 import { translate } from '../lib/i18n'
+import { useTabStore } from './tabStore'
 
 interface PluginState {
   plugins: PluginSummaryDto[]
   pluginCache: Record<string, PluginDto>
   loading: boolean
+  /** True once the first scan has completed successfully (tab restore waits for it). */
+  initialized: boolean
+  /** Non-empty when the last scan itself failed; restore must not treat that as "no plugins". */
+  scanError: string
   error: string | null
   reloadCount: number
 
@@ -39,16 +44,19 @@ export const usePluginStore = create<PluginState>((set, get) => ({
   plugins: [],
   pluginCache: {},
   loading: false,
+  initialized: false,
+  scanError: '',
   error: null,
   reloadCount: 0,
 
   fetchPlugins: async () => {
     set({ loading: true, error: null })
     try {
-      const { plugins, issues } = await pluginApi.getPlugins()
-      set({ plugins, loading: false })
+      const { plugins, issues, scanError } = await pluginApi.getPlugins()
+      set({ plugins, loading: false, initialized: true, scanError: scanError ?? '' })
       reportLoadIssues(issues ?? [])
     } catch (err: any) {
+      // Keep initialized false: a failed list call must not drive tab restore or pruning.
       set({ error: err?.message ?? 'Failed to load plugins', loading: false })
     }
   },
@@ -70,6 +78,15 @@ export const usePluginStore = create<PluginState>((set, get) => ({
       const resp = await pluginApi.reloadPlugins()
       set({ reloadCount: get().reloadCount + 1 })
       await get().fetchPlugins()
+      // A reload can follow a plugin-directory change: close tabs whose plugin is gone. A failed
+      // scan did not enumerate the directory, so it must never be read as "every plugin was removed".
+      if (get().scanError === '') {
+        const available = new Set(get().plugins.map((plugin) => plugin.id))
+        const removed = useTabStore.getState().pruneMissingPlugins(available)
+        if (removed > 0) {
+          toast.warning(translate('toast.tabs_closed_missing', { count: String(removed) }))
+        }
+      }
       return resp.count
     } catch (err: any) {
       set({ error: err?.message ?? 'Failed to reload plugins' })
