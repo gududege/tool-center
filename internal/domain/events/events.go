@@ -32,6 +32,9 @@ func (e PluginReloaded) Topic() string { return "plugin.reloaded" }
 type TaskCreated struct {
 	TaskID   string
 	PluginID string
+	// TaskType is "interactive" or "silent"; the live task list uses it to decide whether the
+	// row offers Cancel/Stop and the live Output button.
+	TaskType string
 }
 
 func (e TaskCreated) Topic() string { return "task.created" }

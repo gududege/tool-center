@@ -19,14 +19,15 @@ export function FilePickerWidget(props: any) {
       />
       <button
         type="button"
-        className="inline-flex items-center justify-center rounded-md border px-2 py-1 text-sm border-input bg-background hover:bg-accent"
+        className="app-secondary-btn"
         onClick={async () => {
           const file = await openFileDialog({ title: t('form.select_file') })
           if (file) onChange(file)
         }}
+        title={t('form.select_file')}
         aria-label={t('form.select_file')}
       >
-        <Ellipsis size={14} />
+        <Ellipsis size={16} aria-hidden />
       </button>
     </div>
   )

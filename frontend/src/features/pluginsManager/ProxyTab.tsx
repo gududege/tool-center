@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FieldProps } from '@rjsf/utils'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
+import { RotateCcw, Save } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { ShadowFormHost, BorderedObjectFieldTemplate } from '../../components/ui/ShadowFormHost'
 import { ChoiceChipsWidget } from '../../components/widgets/settings/SettingsWidgets'
@@ -114,10 +115,12 @@ export function ProxyTab() {
           {saved ? t('plugins_manager.proxy.saved', 'Saved') : ''}
         </span>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleReset}>
+          <Button variant="soft" size="sm" onClick={handleReset}>
+            <RotateCcw aria-hidden />
             {t('plugins_manager.proxy.reset', 'Restore defaults')}
           </Button>
           <Button size="sm" onClick={handleSave}>
+            <Save aria-hidden />
             {t('plugins_manager.proxy.save', 'Save')}
           </Button>
         </div>

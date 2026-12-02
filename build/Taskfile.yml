@@ -190,6 +190,21 @@ tasks:
     cmds:
       - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i
 
+  generate:relay:
+    summary: Cross-compiles the terminal relay and stores the zstd payload embedded into the app
+    vars:
+      RELAY_GOOS: '{{.RELAY_GOOS | default OS}}'
+      RELAY_GOARCH: '{{.RELAY_GOARCH | default ARCH}}'
+    sources:
+      - "tool/relay/**/*"
+      - "tool/relaybuild/**/*"
+      - "internal/infrastructure/relayrun/**/*"
+      - "internal/infrastructure/relayproto/**/*"
+    generates:
+      - "internal/infrastructure/relayasset/files/relay_{{.RELAY_GOOS}}_{{.RELAY_GOARCH}}.zst"
+    cmds:
+      - go run ./tool/relaybuild -goos {{.RELAY_GOOS}} -goarch {{.RELAY_GOARCH}} -out internal/infrastructure/relayasset/files/relay_{{.RELAY_GOOS}}_{{.RELAY_GOARCH}}.zst
+
   generate:icons:
     summary: Generates Windows `.ico` and Mac `.icns` from `appicon.png`. No Icon Composer `.icon` bundle is used, so this never invokes `actool` and builds on any host/CI runner.
     run: once

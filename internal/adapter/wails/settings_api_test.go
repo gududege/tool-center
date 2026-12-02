@@ -24,35 +24,20 @@ func newTestSettingsApiWith(t *testing.T, runningTasks func() (int, error), regi
 func TestSaveSettings_RefusesDirectoryChangeWhileTaskActive(t *testing.T) {
 	api, svc := newTestSettingsApi(t, 2)
 
-	dto := SettingsDto{
-		Theme:             "dark",
-		PluginDirectory:   "./other-plugins",
-		RegistryDirectory: "./registry",
-	}
-	err := api.SaveSettings(dto)
+	err := api.SaveSettings(SettingsDto{
+		Theme:         "dark",
+		DataDirectory: "./other-data",
+	})
 	if err == nil {
 		t.Fatal("expected error while a task is running")
 	}
 
 	stored, _ := svc.GetSettings()
-	if stored.PluginDirectory != "./plugins" {
-		t.Errorf("PluginDirectory = %q, want the old value", stored.PluginDirectory)
+	if stored.DataDirectory != "./data" {
+		t.Errorf("DataDirectory = %q, want the old value", stored.DataDirectory)
 	}
 	if stored.Theme != "system" {
 		t.Errorf("Theme = %q, directory change should have been rejected entirely", stored.Theme)
-	}
-}
-
-func TestSaveSettings_RefusesRegistryDirectoryChangeWhileTaskActive(t *testing.T) {
-	api, _ := newTestSettingsApi(t, 1)
-
-	dto := SettingsDto{
-		Theme:             "dark",
-		PluginDirectory:   "./plugins",
-		RegistryDirectory: "./other-registry",
-	}
-	if err := api.SaveSettings(dto); err == nil {
-		t.Fatal("expected error while a task is running")
 	}
 }
 
@@ -60,9 +45,7 @@ func TestSaveSettings_AllowsNonDirectoryChangeWhileTaskActive(t *testing.T) {
 	api, svc := newTestSettingsApi(t, 3)
 
 	if err := api.SaveSettings(SettingsDto{
-		Theme:             "dark",
-		PluginDirectory:   "./plugins",
-		RegistryDirectory: "./registry",
+		Theme: "dark",
 	}); err != nil {
 		t.Fatalf("appearance change should be allowed while a task runs: %v", err)
 	}
@@ -77,30 +60,29 @@ func TestSaveSettings_AllowsDirectoryChangeWithoutActiveTasks(t *testing.T) {
 	api, svc := newTestSettingsApi(t, 0)
 
 	if err := api.SaveSettings(SettingsDto{
-		Theme:             "system",
-		PluginDirectory:   "./other-plugins",
-		RegistryDirectory: "./registry",
+		Theme:         "system",
+		DataDirectory: "./other-data",
 	}); err != nil {
 		t.Fatalf("SaveSettings failed: %v", err)
 	}
 
 	stored, _ := svc.GetSettings()
-	if stored.PluginDirectory != "./other-plugins" {
-		t.Errorf("PluginDirectory = %q, want ./other-plugins", stored.PluginDirectory)
+	if stored.DataDirectory != "./other-data" {
+		t.Errorf("DataDirectory = %q, want ./other-data", stored.DataDirectory)
 	}
 }
 
-func TestSaveSettings_EmptyDirectoriesMeanUnchanged(t *testing.T) {
+func TestSaveSettings_EmptyDirectoryMeansUnchanged(t *testing.T) {
 	api, svc := newTestSettingsApi(t, 1)
 
-	// Older frontend payloads may omit the directories; that must not look like a change.
+	// A payload from a form that does not own the directory must not look like a change.
 	if err := api.SaveSettings(SettingsDto{Theme: "light"}); err != nil {
 		t.Fatalf("SaveSettings failed: %v", err)
 	}
 
 	stored, _ := svc.GetSettings()
-	if stored.PluginDirectory != "./plugins" || stored.RegistryDirectory != "./registry" {
-		t.Errorf("directories = %q/%q, want defaults", stored.PluginDirectory, stored.RegistryDirectory)
+	if stored.DataDirectory != "./data" {
+		t.Errorf("DataDirectory = %q, want the default", stored.DataDirectory)
 	}
 }
 
@@ -145,7 +127,7 @@ func TestSaveSettings_KeepsTabsAndWindowSizeWrittenSeparately(t *testing.T) {
 	}
 
 	// The DTO carries neither tabs nor window size; the atomic update must leave both untouched.
-	if err := api.SaveSettings(SettingsDto{Theme: "light", PluginDirectory: "./plugins", RegistryDirectory: "./registry"}); err != nil {
+	if err := api.SaveSettings(SettingsDto{Theme: "light"}); err != nil {
 		t.Fatalf("SaveSettings failed: %v", err)
 	}
 
@@ -163,28 +145,28 @@ func TestSaveSettings_RefusesWhenTaskCountFails(t *testing.T) {
 	svc := appSettings.NewService(repo)
 	api := NewSettingsApi(svc, func() (int, error) { return 0, errors.New("task repository unavailable") }, nil)
 
-	err := api.SaveSettings(SettingsDto{PluginDirectory: "./other", RegistryDirectory: "./registry"})
+	err := api.SaveSettings(SettingsDto{DataDirectory: "./other-data"})
 	if err == nil {
 		t.Fatal("expected error when the task count cannot be determined")
 	}
 
 	stored, _ := svc.GetSettings()
-	if stored.PluginDirectory != "./plugins" {
-		t.Errorf("directory changed despite unknown task count: %q", stored.PluginDirectory)
+	if stored.DataDirectory != "./data" {
+		t.Errorf("directory changed despite unknown task count: %q", stored.DataDirectory)
 	}
 }
 
 func TestSaveSettings_RefusesDirectoryChangeWhileRegistryOperationBusy(t *testing.T) {
 	api, svc := newTestSettingsApiWith(t, func() (int, error) { return 0, nil }, func() bool { return true })
 
-	err := api.SaveSettings(SettingsDto{PluginDirectory: "./other", RegistryDirectory: "./registry"})
+	err := api.SaveSettings(SettingsDto{DataDirectory: "./other-data"})
 	if err == nil {
 		t.Fatal("expected error while an install or pull is in flight")
 	}
 
 	stored, _ := svc.GetSettings()
-	if stored.PluginDirectory != "./plugins" {
-		t.Errorf("PluginDirectory = %q, want the old value", stored.PluginDirectory)
+	if stored.DataDirectory != "./data" {
+		t.Errorf("DataDirectory = %q, want the old value", stored.DataDirectory)
 	}
 }
 
@@ -192,9 +174,7 @@ func TestSaveSettings_AllowsNonDirectoryChangeWhileRegistryOperationBusy(t *test
 	api, svc := newTestSettingsApiWith(t, func() (int, error) { return 0, nil }, func() bool { return true })
 
 	if err := api.SaveSettings(SettingsDto{
-		Theme:             "dark",
-		PluginDirectory:   "./plugins",
-		RegistryDirectory: "./registry",
+		Theme: "dark",
 	}); err != nil {
 		t.Fatalf("appearance change should be allowed while an install runs: %v", err)
 	}

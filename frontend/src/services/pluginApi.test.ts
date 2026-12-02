@@ -7,8 +7,9 @@ vi.mock('@bindings/pluginapi', () => ({
   GetPlugin: vi.fn(),
   ReloadPlugins: vi.fn(),
   ValidateFormData: vi.fn(),
-  GetPluginHistory: vi.fn(),
-  SavePluginHistory: vi.fn(),
+  ListPresets: vi.fn(),
+  SavePreset: vi.fn(),
+  DeletePreset: vi.fn(),
 }))
 
 import * as backend from '@bindings/pluginapi'

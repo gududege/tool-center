@@ -2,7 +2,7 @@
 
 **Project:** CLI Tool Center
 **Version:** 2.0
-**Last Updated:** 2026-11-30
+**Last Updated:** 2026-12-03
 
 ---
 
@@ -23,16 +23,17 @@ plugins/my-tool/
 
 > Plugins are distributed from a separate repository (`gududege/tool-center-plugins`). A checkout
 > keeps platform variants under `plugins/<id>/<platform>/`, while an installed plugin has exactly one
-> copy per id in its own directory. Either way the app walks the configured plugin directory
+> copy per id in its own directory. Either way the app walks the plugin directory
 > **recursively** and loads every `plugin.json` it finds, so the layout in between is up to you; when
 > several files declare the same id the last one scanned wins (directory order is lexical) and each
 > overwrite shows a warning toast.
 >
 > In the app, installation goes through the **Plugins Manager** (sidebar footer): the repository
 > publishes an aggregate `registry.json`, and every plugin ships a `manifest.json` with its
-> per-platform files and checksums. Users pick the registry directory under **Settings → Plugins**;
-> installing writes `.install.json` next to `plugin.json` and enables update badges. A plugin
-> copied in by hand loads the same way but has no registry source.
+> per-platform files and checksums. Registries are added under **Plugins Manager → Registry** and
+> fetched into `<data directory>/registry/<name>/`; installing writes `.install.json` next to
+> `plugin.json` and enables update badges. A plugin copied in by hand loads the same way but has
+> no registry source.
 
 ---
 
@@ -113,7 +114,7 @@ plugins/my-tool/
 | `form.uischema`                   | No       | The layout as an **object** (see §4); when omitted, fields render in `properties` order           |
 | `execution.target`                | Yes      | Target file path (executable, script, ...)                                                       |
 | `execution.runner`                | No       | Runner type: `binary` (default, execute directly), `cmd`, `bat`, `powershell`, `sh`, `python`, `nodejs` |
-| `execution.workingDirectory`      | No       | Working directory                                                                                |
+| `execution.workingDirectory`      | No       | Working directory; empty inherits the app's working directory, and relative values resolve there (not against the plugin directory) |
 | `execution.environment`           | No       | Environment variable key/value pairs                                                             |
 | `execution.parameters`            | No       | Form field to CLI argument mapping                                                               |
 
@@ -131,7 +132,7 @@ Canonical key order is `schemaVersion`, `id`, `name`, `name_cn`, `description`, 
 
 ## 3. form.schema in detail
 
-CLI Tool Center uses **JSON Schema draft 2020-12** to describe forms. The object must keep its dialect declaration so it can be checked at load time:
+CLI Tool Center uses **JSON Schema draft 2020-12** to describe forms. Include the dialect declaration so editors and validators agree; the loader compiles the object as a JSON Schema whether or not `$schema` is present:
 
 > The root object describes **fields only**. The form title and subtitle come from the top-level `name` / `description`; a root-level `title` / `description` here would make RJSF render a second heading and subtitle, so leave them out.
 
@@ -493,6 +494,15 @@ Output:
 --tags=a,b,c
 ```
 
+### 5.3 Defaults and fallbacks
+
+- `style` defaults to `repeat`; `separator` defaults to `,` for the `join` / `equals` styles.
+- Always set `flag` for `option`, `option-array`, `switch` and `bool-option`. The schema does not
+  require it, but a missing flag makes the backend emit an empty argument.
+- `defaultValue` is a **backend fallback** used when the form field is absent from the submitted
+  data. It is not rendered in the form and is not applied by the command Preview; use the schema
+  `default` for a visible default.
+
 ---
 
 ## 6. Complete example: file copy tool
@@ -603,14 +613,78 @@ Common causes:
 Other tips:
 
 1. **Widget has no effect**: verify `options.widget` / `options.folderPicker` in `form.uischema`, and reload plugins so the change is picked up.
-2. **Arguments are wrong**: toggle **Preview** in the workspace toolbar to inspect the generated command line live.
-3. **History**: after clicking Run and passing validation, the current parameters are saved to `history.json` in the plugin directory (latest 20 entries, each recording the tab name that ran it).
+2. **Arguments are wrong**: toggle **Preview** in the form's action bar (below the fields) to inspect the generated command line live.
+3. **Presets and rerun**: after clicking Run and passing validation, a sanitized parameter snapshot is stored on the task itself (binary values removed, passwords blank), so the task list can offer **Rerun**. Named presets are saved to `presets.json` in the plugin directory (names 1–64 characters, compared case-insensitively; overwriting asks first); they are shared by every tab of that plugin, survive plugin updates, and are removed with the plugin directory on uninstall. Password fields are stored blank and only top-level password fields keep the current value when loaded. Export/preset/rerun sanitization treats a field as a password when it uses `format: "password"`, sets `x-password: true`, or has a name matching `password|secret|token`; a value is treated as binary when it uses `format: "data-url"`, `contentEncoding: "base64"`, `contentMediaType`, or is a `data:` string longer than 256 characters.
 
 ---
 
-## 8. References
+## 8. Packaging and registry
 
-- [Plugin Authoring Skill](./skill.md)
+The application installs plugins from an aggregate `registry.json`; each entry points at a
+`manifest.json` snapshot. Both files are generated by the plugin repository's CI and validated
+when a registry is added. The full repository workflow — one manifest per plugin, checksum refresh
+and `registry.json` generation — is in [Plugin Registry Skill](./skill-registry.md).
+
+`manifest.json` (`schemaVersion` exactly `"1.0"`):
+
+```json
+{
+  "schemaVersion": "1.0",
+  "id": "my-tool",
+  "version": "1.0.0",
+  "artifacts": [
+    {
+      "platforms": ["windows/amd64", "linux/amd64", "darwin/arm64"],
+      "files": {
+        "plugin.json": { "url": "plugin.json", "sha256": "<64 hex chars>" },
+        "my-tool": { "url": "my-tool", "sha256": "<64 hex chars>" }
+      }
+    }
+  ]
+}
+```
+
+- `platforms` uses `goos/goarch` tokens (for example `windows/amd64`) or `any`; it is not the
+  `windows-amd64` directory name used in the plugin repository checkout.
+- File keys are relative install paths inside the plugin directory and must not escape it; every
+  file needs a `url` and a 64-character hex `sha256`. The installer verifies each hash and stages
+  the files before replacing the installed copy.
+
+`registry.json` (`schemaVersion` exactly `1`):
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-03T00:00:00Z",
+  "plugins": [
+    {
+      "id": "my-tool",
+      "name": "My Tool",
+      "description": "Optional",
+      "group": ["Tools"],
+      "version": "1.0.0",
+      "platforms": ["any"],
+      "manifest": "plugins/my-tool/manifest.json"
+    }
+  ]
+}
+```
+
+- `id` must match `a-zA-Z0-9._-`, be unique inside one registry, and equal the manifest `id`.
+- `version` must equal the manifest `version`.
+- `manifest` points at a manifest in the registry snapshot. After a registry is added, the file
+  is rewritten to the local snapshot path; remote or absolute manifest paths make the entry
+  outdated and it must be re-added.
+- The whole registry is rejected if an id repeats, a manifest is missing/invalid, or the
+  id/version disagree; the previous snapshot is kept.
+
+---
+
+## 9. References
+
+- [Plugin Authoring Skill](./skill-plugin.md) — `plugin.json`
+- [Plugin Registry Skill](./skill-registry.md) — `manifest.json` and `registry.json`
+- [Plugin Repository](https://github.com/gududege/tool-center-plugins)
 - [Plugin JSON Schema](../plugin.schema.json)
 - [RJSF Widgets documentation](https://rjsf-team.github.io/react-jsonschema-form/docs/usage/widgets)
 - [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/schema)

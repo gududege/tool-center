@@ -115,3 +115,59 @@ describe('tabStore', () => {
     expect(useTabStore.getState().activeTabId).toBe('tab-4')
   })
 })
+
+describe('tabStore interactive mode', () => {
+  beforeEach(resetStore)
+
+  it('defaults new tabs to interactive', () => {
+    useTabStore.getState().addTab('p1')
+    expect(useTabStore.getState().tabs[0].interactive).toBe(true)
+  })
+
+  it('defaults persisted tabs without the field to interactive and keeps an explicit false', () => {
+    useTabStore.getState().hydrate([
+      { id: 'tab-1', pluginId: 'p1', name: 'p1_1', formData: {} },
+      { id: 'tab-2', pluginId: 'p2', name: 'p2_1', formData: {}, interactive: false },
+    ])
+    const [first, second] = useTabStore.getState().tabs
+    expect(first.interactive).toBe(true)
+    expect(second.interactive).toBe(false)
+  })
+
+  it('updates the interactive flag of one tab', () => {
+    const id = useTabStore.getState().addTab('p1')
+    useTabStore.getState().addTab('p1')
+    useTabStore.getState().setTabInteractive(id, false)
+
+    const state = useTabStore.getState()
+    expect(state.tabs[0].interactive).toBe(false)
+    expect(state.tabs[1].interactive).toBe(true)
+  })
+})
+
+describe('tabStore preview', () => {
+  beforeEach(resetStore)
+
+  it('defaults new and restored tabs to preview on', () => {
+    useTabStore.getState().addTab('p1')
+    expect(useTabStore.getState().tabs[0].preview).toBe(true)
+
+    useTabStore.getState().hydrate([
+      { id: 'tab-1', pluginId: 'p1', name: 'p1_1', formData: {} },
+      { id: 'tab-2', pluginId: 'p2', name: 'p2_1', formData: {}, preview: false },
+    ])
+    const [first, second] = useTabStore.getState().tabs
+    expect(first.preview).toBe(true)
+    expect(second.preview).toBe(false)
+  })
+
+  it('updates the preview flag of one tab', () => {
+    const id = useTabStore.getState().addTab('p1')
+    useTabStore.getState().addTab('p1')
+    useTabStore.getState().setTabPreview(id, false)
+
+    const state = useTabStore.getState()
+    expect(state.tabs[0].preview).toBe(false)
+    expect(state.tabs[1].preview).toBe(true)
+  })
+})

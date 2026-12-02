@@ -15,17 +15,17 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * DeletePreset removes one named snapshot.
+ */
+export function DeletePreset(pluginID: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(236080941, pluginID, name);
+}
+
+/**
  * GetPlugin returns the full plugin definition
  */
 export function GetPlugin(pluginID: string): $CancellablePromise<$models.PluginDto | null> {
     return $Call.ByID(3875932752, pluginID);
-}
-
-/**
- * GetPluginHistory returns the plugin parameter history list
- */
-export function GetPluginHistory(pluginID: string): $CancellablePromise<$models.PluginHistoryEntryDto[] | null> {
-    return $Call.ByID(2463423880, pluginID);
 }
 
 /**
@@ -37,6 +37,13 @@ export function GetPlugins(): $CancellablePromise<$models.PluginListDto | null> 
 }
 
 /**
+ * ListPresets returns the named parameter snapshots stored in the plugin directory.
+ */
+export function ListPresets(pluginID: string): $CancellablePromise<$models.PresetDto[] | null> {
+    return $Call.ByID(41961943, pluginID);
+}
+
+/**
  * ReloadPlugins reloads all plugins
  */
 export function ReloadPlugins(): $CancellablePromise<$models.ReloadPluginsResponse | null> {
@@ -44,10 +51,11 @@ export function ReloadPlugins(): $CancellablePromise<$models.ReloadPluginsRespon
 }
 
 /**
- * SavePluginHistory saves the current parameters to history.json in the plugin directory
+ * SavePreset stores one named snapshot. The frontend sends already-masked values (passwords blank,
+ * binary fields removed); overwrite replaces an existing alias after the user confirms.
  */
-export function SavePluginHistory(pluginID: string, tabName: string, data: { [_ in string]?: any } | null): $CancellablePromise<void> {
-    return $Call.ByID(4016042145, pluginID, tabName, data);
+export function SavePreset(pluginID: string, name: string, formData: { [_ in string]?: any } | null, overwrite: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3039283603, pluginID, name, formData, overwrite);
 }
 
 /**

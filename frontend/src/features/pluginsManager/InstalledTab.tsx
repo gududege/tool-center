@@ -183,7 +183,7 @@ export function InstalledTab({ refreshKey, onChanged }: InstalledTabProps) {
             <div className="flex flex-none items-center gap-1">
               <Button
                 size="sm"
-                variant={item.updates.length > 0 ? 'default' : 'outline'}
+                variant={item.updates.length > 0 ? 'default' : 'soft'}
                 disabled={item.updates.length === 0 || busyId !== null}
                 onClick={() => requestUpdate(item)}
               >
@@ -192,6 +192,7 @@ export function InstalledTab({ refreshKey, onChanged }: InstalledTabProps) {
               <Button
                 size="sm"
                 variant="ghost"
+                danger
                 disabled={busyId !== null}
                 onClick={() => setPendingUninstall(item)}
               >
@@ -227,7 +228,7 @@ export function InstalledTab({ refreshKey, onChanged }: InstalledTabProps) {
                       {fillTemplate(
                         t(
                           'plugins_manager.update_desc',
-                          '{name}: v{from} to v{to} from {registry}. The plugin files will be replaced; plugin history is kept.',
+                          '{name}: v{from} to v{to} from {registry}. The plugin files will be replaced; saved presets are kept.',
                         ),
                         {
                           name: choice.item.name,
@@ -263,7 +264,7 @@ export function InstalledTab({ refreshKey, onChanged }: InstalledTabProps) {
                   fillTemplate(
                     t(
                       'plugins_manager.update_desc',
-                      '{name}: v{from} to v{to} from {registry}. The plugin files will be replaced; plugin history is kept.',
+                      '{name}: v{from} to v{to} from {registry}. The plugin files will be replaced; saved presets are kept.',
                     ),
                     {
                       name: choice.item.name,
@@ -304,7 +305,7 @@ export function InstalledTab({ refreshKey, onChanged }: InstalledTabProps) {
               {fillTemplate(
                 t(
                   'plugins_manager.uninstall_desc',
-                  '{name} and its plugin directory are removed, including the saved parameter history. The files cannot be restored from here.',
+                  '{name} and its plugin directory are removed, including the saved presets. The files cannot be restored from here.',
                 ),
                 { name: pendingUninstall?.name ?? '' },
               )}
@@ -313,7 +314,6 @@ export function InstalledTab({ refreshKey, onChanged }: InstalledTabProps) {
           <AlertDialogFooter>
             <AlertDialogCancel>{t('plugins_manager.cancel', 'Cancel')}</AlertDialogCancel>
             <AlertDialogAction
-              variant="destructive"
               onClick={() => {
                 const target = pendingUninstall
                 setPendingUninstall(null)

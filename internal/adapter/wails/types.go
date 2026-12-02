@@ -187,9 +187,49 @@ type TaskDto struct {
 	ID        string `json:"id"`
 	PluginID  string `json:"pluginId"`
 	Status    string `json:"status"`
+	TaskType  string `json:"taskType"`
 	CreatedAt string `json:"createdAt"`
 	StartedAt string `json:"startedAt,omitempty"`
 	EndedAt   string `json:"endedAt,omitempty"`
+	ExitCode  *int   `json:"exitCode,omitempty"`
+	HasOutput bool   `json:"hasOutput"`
+	// HasParams reports whether the task has a sanitized parameter snapshot the rerun button can
+	// use. Old rows written before this field existed have none.
+	HasParams bool   `json:"hasParams"`
+	Cmd       string `json:"cmd,omitempty"`
+}
+
+// TaskParamsDto is the parameter snapshot used by the rerun button.
+type TaskParamsDto struct {
+	TaskID          string         `json:"taskId"`
+	PluginID        string         `json:"pluginId"`
+	TaskType        string         `json:"taskType"`
+	FormData        map[string]any `json:"formData"`
+	SensitiveFields []string       `json:"sensitiveFields,omitempty"`
+}
+
+// TaskPageDto is one page of the persisted task list.
+type TaskPageDto struct {
+	Tasks    []TaskDto `json:"tasks"`
+	Total    int       `json:"total"`
+	Page     int       `json:"page"`
+	PageSize int       `json:"pageSize"`
+}
+
+// TaskOutputDetailDto is one run's decompressed output plus its task metadata.
+type TaskOutputDetailDto struct {
+	RunningID       string `json:"runningId"`
+	PluginID        string `json:"pluginId"`
+	Cmd             string `json:"cmd,omitempty"`
+	Status          string `json:"status"`
+	StartedAt       string `json:"startedAt"`
+	ExitCode        *int   `json:"exitCode,omitempty"`
+	DurationMs      *int64 `json:"durationMs,omitempty"`
+	Stdout          string `json:"stdout"`
+	Stderr          string `json:"stderr"`
+	StdoutTruncated bool   `json:"stdoutTruncated"`
+	StderrTruncated bool   `json:"stderrTruncated"`
+	HasOutput       bool   `json:"hasOutput"`
 }
 
 // OutputEventDto is the output event DTO
@@ -203,21 +243,26 @@ type OutputEventDto struct {
 
 // SettingsDto is the settings DTO
 type SettingsDto struct {
-	Theme             string            `json:"theme"`
-	AccentColor       string            `json:"accentColor,omitempty"`
-	FontFamily        string            `json:"fontFamily,omitempty"`
-	MonoFontFamily    string            `json:"monoFontFamily,omitempty"`
-	FontSize          int               `json:"fontSize,omitempty"`
-	FontWeight        int               `json:"fontWeight,omitempty"`
-	PluginDirectory   string            `json:"pluginDirectory"`
-	RegistryDirectory string            `json:"registryDirectory"`
-	Language          string            `json:"language,omitempty"`
-	SidebarCollapsed  bool              `json:"sidebarCollapsed"`
-	SidebarSize       int               `json:"sidebarSize"`
-	BottomPanelSize   int               `json:"bottomPanelSize"`
-	BottomTab         string            `json:"bottomTab"`
-	RunnerPaths       map[string]string `json:"runnerPaths,omitempty"`
-	RunnerOptions     map[string]string `json:"runnerOptions,omitempty"`
+	Theme          string `json:"theme"`
+	AccentColor    string `json:"accentColor,omitempty"`
+	FontFamily     string `json:"fontFamily,omitempty"`
+	MonoFontFamily string `json:"monoFontFamily,omitempty"`
+	FontSize       int    `json:"fontSize,omitempty"`
+	FontWeight     int    `json:"fontWeight,omitempty"`
+	// DataDirectory is the root holding plugins/, registry/ and log/. An empty value means
+	// "keep the stored value".
+	DataDirectory string `json:"dataDirectory"`
+	// Log is nil when the caller does not own it (keep the stored value).
+	Log *LogSettingsDto `json:"log,omitempty"`
+	// MaxOutputLines caps the output panel line count. Zero means "keep the stored value".
+	MaxOutputLines   int               `json:"maxOutputLines,omitempty"`
+	Language         string            `json:"language,omitempty"`
+	SidebarCollapsed bool              `json:"sidebarCollapsed"`
+	SidebarSize      int               `json:"sidebarSize"`
+	BottomPanelSize  int               `json:"bottomPanelSize"`
+	BottomTab        string            `json:"bottomTab"`
+	RunnerPaths      map[string]string `json:"runnerPaths,omitempty"`
+	RunnerOptions    map[string]string `json:"runnerOptions,omitempty"`
 	// Proxy and RegistryProxy are nil when the caller does not own them; SaveSettings keeps the
 	// stored value in that case.
 	Proxy         *ProxySettingsDto         `json:"proxy,omitempty"`
@@ -226,6 +271,14 @@ type SettingsDto struct {
 	// SaveSettings always keeps the stored value.
 	OpenTabs    []OpenTabDto `json:"openTabs,omitempty"`
 	ActiveTabID string       `json:"activeTabId,omitempty"`
+}
+
+// LogSettingsDto is the log policy shown on Settings → Data → Log.
+type LogSettingsDto struct {
+	Level                string `json:"level"`
+	RetentionDays        int    `json:"retentionDays"`
+	CompressThresholdMiB int    `json:"compressThresholdMiB"`
+	MaxInlineMiB         int    `json:"maxInlineMiB"`
 }
 
 // ProxySettingsDto is the proxy injected into plugin child processes.
@@ -255,6 +308,10 @@ type OpenTabDto struct {
 	PluginID string         `json:"pluginId"`
 	Name     string         `json:"name"`
 	FormData map[string]any `json:"formData,omitempty"`
+	// Interactive selects the run mode of this tab; omitted/true means interactive.
+	Interactive *bool `json:"interactive,omitempty"`
+	// Preview shows the command preview block; omitted/true means visible.
+	Preview *bool `json:"preview,omitempty"`
 }
 
 // SystemInfoDto is the system info DTO
@@ -282,6 +339,19 @@ type ApiErrorDto struct {
 type RunPluginRequest struct {
 	PluginID string         `json:"pluginId"`
 	FormData map[string]any `json:"formData"`
+	// Cmd is the command preview the user saw, already masked by the frontend (passwords replaced,
+	// binary fields omitted).
+	Cmd string `json:"cmd,omitempty"`
+	// TabName is the workspace tab that triggered the run.
+	TabName string `json:"tabName,omitempty"`
+	// Params is the sanitized parameter snapshot stored on the task for the rerun button (binary
+	// fields removed, password fields blank).
+	Params map[string]any `json:"params,omitempty"`
+	// SensitiveFields names the password/binary fields that were removed from Params, so rerun can
+	// tell the user what has to be re-entered.
+	SensitiveFields []string `json:"sensitiveFields,omitempty"`
+	// Interactive runs the plugin in a native terminal window instead of capturing its output.
+	Interactive bool `json:"interactive,omitempty"`
 }
 
 // RunPluginResponse is the run plugin response
@@ -304,6 +374,11 @@ type DeleteTaskResponse struct {
 	Success bool `json:"success"`
 }
 
+// DeleteAllTasksResponse reports how many finished tasks were removed.
+type DeleteAllTasksResponse struct {
+	Deleted int `json:"deleted"`
+}
+
 // ReloadPluginsResponse is the reload plugins response
 type ReloadPluginsResponse struct {
 	Count int `json:"count"`
@@ -321,12 +396,24 @@ type ValidationErrorDto struct {
 	Message string `json:"message"`
 }
 
-// PluginHistoryEntryDto is a plugin parameter history entry
-type PluginHistoryEntryDto struct {
-	Timestamp string         `json:"timestamp"`
-	Label     string         `json:"label"`
-	TabName   string         `json:"tabName,omitempty"`
-	FormData  map[string]any `json:"formData"`
+// DataDirectoryStateDto reports what changing DataDirectory would affect.
+type DataDirectoryStateDto struct {
+	Same       bool `json:"same"`
+	OldHasData bool `json:"oldHasData"`
+	NewHasData bool `json:"newHasData"`
+}
+
+// DataMigrationResultDto is the outcome of moving the managed data directories.
+type DataMigrationResultDto struct {
+	Migrated int `json:"migrated"`
+	Skipped  int `json:"skipped"`
+	Deleted  int `json:"deleted"`
+}
+
+// PresetDto is one named parameter snapshot stored in a plugin directory.
+type PresetDto struct {
+	Name     string         `json:"name"`
+	FormData map[string]any `json:"formData"`
 }
 
 // FileFilterDto is a file selection filter
@@ -348,6 +435,7 @@ type PluginsReloadedEvent struct {
 type TaskCreatedEvent struct {
 	TaskID   string `json:"taskId"`
 	PluginID string `json:"pluginId"`
+	TaskType string `json:"taskType"`
 }
 
 type TaskStartedEvent struct {

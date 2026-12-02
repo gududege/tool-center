@@ -19,14 +19,15 @@ export function FolderPickerWidget(props: any) {
       />
       <button
         type="button"
-        className="inline-flex items-center justify-center rounded-md border px-2 py-1 text-sm border-input bg-background hover:bg-accent"
+        className="app-secondary-btn"
         onClick={async () => {
           const dir = await openDirectoryDialog({ title: t('form.select_directory') })
           if (dir) onChange(dir)
         }}
+        title={t('form.select_directory')}
         aria-label={t('form.select_directory')}
       >
-        <Ellipsis size={14} />
+        <Ellipsis size={16} aria-hidden />
       </button>
     </div>
   )

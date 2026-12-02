@@ -32,6 +32,7 @@ export function useTaskEvents() {
       id: event.taskId,
       pluginId: event.pluginId,
       status: 'created',
+      taskType: event.taskType,
       createdAt: new Date().toISOString(),
     })
   })

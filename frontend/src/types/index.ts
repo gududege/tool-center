@@ -89,9 +89,81 @@ export interface TaskDto {
   id: string
   pluginId: string
   status: TaskStatus
+  /** "interactive" runs in a native terminal; "silent" (or missing, for old rows) is background */
+  taskType?: 'interactive' | 'silent'
   createdAt: string
   startedAt?: string
   endedAt?: string
+  exitCode?: number
+  hasOutput?: boolean
+  /** The task has a parameter snapshot the rerun button can restore */
+  hasParams?: boolean
+  cmd?: string
+}
+
+/** Sanitized parameter snapshot used by the rerun button */
+export interface TaskParamsDto {
+  taskId: string
+  pluginId: string
+  taskType: 'interactive' | 'silent'
+  formData: Record<string, unknown>
+  sensitiveFields?: string[]
+}
+
+/** One page of the persisted task list (task.log folded by runningId) */
+export interface TaskPageDto {
+  tasks: TaskDto[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/** Decompressed output of one run plus its task metadata */
+export interface TaskOutputDetailDto {
+  runningId: string
+  pluginId: string
+  cmd?: string
+  status: TaskStatus | 'interrupted'
+  startedAt: string
+  exitCode?: number
+  durationMs?: number
+  stdout: string
+  stderr: string
+  stdoutTruncated: boolean
+  stderrTruncated: boolean
+  hasOutput: boolean
+}
+
+/** Directories resolved at startup (and after a DataDirectory change) */
+/** Whether interactive runs (native terminal) can be launched in this build/platform */
+export interface TerminalSupportDto {
+  available: boolean
+  reason?: string
+}
+
+export interface RuntimePathsDto {
+  baseDir: string
+  settingsPath: string
+  dataDirectory: string
+  pluginsDirectory: string
+  registryDirectory: string
+  logDirectory: string
+  writable: boolean
+  startupError?: string
+}
+
+export interface DataDirectoryStateDto {
+  same: boolean
+  oldHasData: boolean
+  newHasData: boolean
+}
+
+export type DataMigrationMode = 'copy' | 'overwrite' | 'copy-delete' | 'overwrite-delete' | 'skip'
+
+export interface DataMigrationResultDto {
+  migrated: number
+  skipped: number
+  deleted: number
 }
 
 // --- Output ---
@@ -132,6 +204,13 @@ export interface RegistryProxySettingsDto extends Omit<ProxySettingsDto, 'mode'>
   githubPrefixes?: string[]
 }
 
+export interface LogSettingsDto {
+  level: 'debug' | 'info' | 'warn' | 'error'
+  retentionDays: number
+  compressThresholdMiB: number
+  maxInlineMiB: number
+}
+
 export interface SettingsDto {
   theme: string
   accentColor?: string
@@ -139,8 +218,11 @@ export interface SettingsDto {
   monoFontFamily?: string
   fontSize?: number
   fontWeight?: number
-  pluginDirectory: string
-  registryDirectory: string
+  /** Root holding plugins/, registry/ and log/ */
+  dataDirectory: string
+  log?: LogSettingsDto
+  /** Output panel line cap */
+  maxOutputLines?: number
   language?: string
   sidebarCollapsed: boolean
   sidebarSize: number
@@ -161,6 +243,10 @@ export interface OpenTabDto {
   pluginId: string
   name: string
   formData?: Record<string, unknown>
+  /** Run mode for this tab; omitted/true means interactive */
+  interactive?: boolean
+  /** Command preview visibility; omitted/true means visible */
+  preview?: boolean
 }
 
 // --- Registry ---
@@ -305,6 +391,15 @@ export interface FontInfoDto {
 export interface RunPluginRequest {
   pluginId: string
   formData: Record<string, unknown>
+  /** Command preview the user saw, with passwords masked and binary values omitted */
+  cmd?: string
+  tabName?: string
+  /** Sanitized parameter snapshot stored with the task (binary removed, passwords blank) */
+  params?: Record<string, unknown>
+  /** Password/binary fields removed from params, shown to the user on rerun */
+  sensitiveFields?: string[]
+  /** Run in a native terminal window instead of capturing output */
+  interactive?: boolean
 }
 
 export interface RunPluginResponse {
@@ -323,6 +418,10 @@ export interface DeleteTaskResponse {
   success: boolean
 }
 
+export interface DeleteAllTasksResponse {
+  deleted: number
+}
+
 export interface ReloadPluginsResponse {
   count: number
 }
@@ -337,10 +436,8 @@ export interface ValidationErrorDto {
   message: string
 }
 
-export interface PluginHistoryEntryDto {
-  timestamp: string
-  label: string
-  tabName?: string
+export interface PresetDto {
+  name: string
   formData: Record<string, unknown>
 }
 
@@ -368,6 +465,7 @@ export interface PluginsReloadedEvent {
 export interface TaskCreatedEvent {
   taskId: string
   pluginId: string
+  taskType?: 'interactive' | 'silent'
 }
 
 export interface TaskStartedEvent {
@@ -413,6 +511,10 @@ export interface Tab {
   name: string
   /** Raw RJSF form data for this tab; owned by tabStore and persisted in settings.json */
   formData: Record<string, unknown>
+  /** Run mode: true opens a native terminal, false runs silently. Persisted per tab. */
+  interactive: boolean
+  /** Command preview visibility, on by default. Persisted per tab. */
+  preview: boolean
   /** Runtime-only: the last task started from this tab (not persisted) */
   taskId?: string
 }

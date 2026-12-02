@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	domainSettings "github.com/gududege/tool-center/internal/domain/settings"
@@ -55,6 +56,12 @@ func (r *Repository) Load() error {
 	}
 	if s.RegistryProxy.GitHubPrefixes == nil {
 		s.RegistryProxy.GitHubPrefixes = domainSettings.DefaultGitHubPrefixes()
+	}
+	// The nested log policy may be missing from an older settings.json, or carry only some of its
+	// fields; a zero value there means "use the default", never "disabled".
+	s.Log = s.Log.Normalized()
+	if strings.TrimSpace(s.DataDirectory) == "" {
+		s.DataDirectory = defaults.DataDirectory
 	}
 	// Proxy credentials are stored obfuscated; the in-memory settings (and therefore the DTO sent to
 	// the settings form) always carry plain text.
@@ -112,6 +119,10 @@ func (r *Repository) saveLocked(s *domainSettings.Settings) error {
 	// Seal the credentials on a copy: the repository cache keeps plain text so the settings form can
 	// show the existing value again.
 	persisted := cloneSettings(s)
+	persisted.Log = persisted.Log.Normalized()
+	if strings.TrimSpace(persisted.DataDirectory) == "" {
+		persisted.DataDirectory = domainSettings.DefaultSettings().DataDirectory
+	}
 	persisted.Proxy.Password = secret.Seal(persisted.Proxy.Password)
 	persisted.RegistryProxy.Password = secret.Seal(persisted.RegistryProxy.Password)
 
@@ -124,6 +135,9 @@ func (r *Repository) saveLocked(s *domainSettings.Settings) error {
 		return fmt.Errorf("write settings file: %w", err)
 	}
 
+	// Keep the cache consistent with what was written (normalized log values, non-empty data dir).
+	s.Log = persisted.Log
+	s.DataDirectory = persisted.DataDirectory
 	r.settings = s
 	return nil
 }

@@ -54,6 +54,7 @@ export function ColorSwatchesWidget(props: WidgetProps) {
           <button
             key={c.id}
             type="button"
+            className="app-choice"
             role="radio"
             aria-checked={selected}
             aria-label={label}
@@ -115,6 +116,7 @@ export function ChoiceChipsWidget(
           <button
             key={String(o.value)}
             type="button"
+            className="app-choice"
             role="radio"
             aria-checked={selected}
             onClick={() => onChange(o.value)}
@@ -285,25 +287,11 @@ export function FontSelectWidget(props: WidgetProps) {
       <button
         ref={buttonRef}
         type="button"
+        className="app-select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => (open ? close() : openMenu())}
-        style={{
-          display: 'flex',
-          width: '100%',
-          height: 30,
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          padding: '0 8px',
-          borderRadius: 6,
-          border: '1px solid var(--input)',
-          background: 'var(--background)',
-          color: 'var(--foreground)',
-          cursor: 'pointer',
-          fontSize: 13,
-          fontFamily: 'inherit',
-        }}
+        style={{ fontFamily: 'inherit' }}
       >
         <span
           style={{

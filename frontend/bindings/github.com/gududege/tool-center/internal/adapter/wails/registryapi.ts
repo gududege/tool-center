@@ -77,6 +77,13 @@ export function RemoveRegistry(name: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetAuditLogger installs the application.log sink for registry and plugin actions.
+ */
+export function SetAuditLogger(fn: any): $CancellablePromise<void> {
+    return $Call.ByID(2527086126, fn);
+}
+
+/**
  * TestGitHubProxies probes each configured GitHub mirror prefix sequentially through a tiny GitHub
  * file and reports the latency of every one. The prefix list is taken from the given settings, so
  * the UI can test unsaved edits; the custom/system proxy fields are ignored because GitHub mode

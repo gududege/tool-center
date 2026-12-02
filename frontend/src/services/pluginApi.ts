@@ -15,7 +15,7 @@ import type {
   PluginDto,
   ReloadPluginsResponse,
   ValidationResultDto,
-  PluginHistoryEntryDto,
+  PresetDto,
 } from '../types'
 
 export const pluginApi = {
@@ -38,15 +38,20 @@ export const pluginApi = {
     return (await backend.ValidateFormData(pluginId, data)) as ValidationResultDto
   },
 
-  async getHistory(pluginId: string): Promise<PluginHistoryEntryDto[]> {
-    return (await backend.GetPluginHistory(pluginId)) as PluginHistoryEntryDto[]
+  async listPresets(pluginId: string): Promise<PresetDto[]> {
+    return (await backend.ListPresets(pluginId)) as PresetDto[]
   },
 
-  async saveHistory(
+  async savePreset(
     pluginId: string,
-    tabName: string,
-    data: Record<string, unknown>,
+    name: string,
+    formData: Record<string, unknown>,
+    overwrite: boolean,
   ): Promise<void> {
-    await backend.SavePluginHistory(pluginId, tabName, data)
+    await backend.SavePreset(pluginId, name, formData as any, overwrite)
+  },
+
+  async deletePreset(pluginId: string, name: string): Promise<void> {
+    await backend.DeletePreset(pluginId, name)
   },
 }

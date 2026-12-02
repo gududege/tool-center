@@ -5,6 +5,7 @@ import (
 
 	appRegistry "github.com/gududege/tool-center/internal/application/registry"
 	domainSettings "github.com/gududege/tool-center/internal/domain/settings"
+	"github.com/gududege/tool-center/internal/infrastructure/logging"
 	"github.com/gududege/tool-center/internal/infrastructure/netproxy"
 )
 
@@ -12,6 +13,7 @@ import (
 type RegistryApi struct {
 	service      *appRegistry.Service
 	runningTasks func() (int, error)
+	audit        func(logging.AppRecord)
 }
 
 // NewRegistryApi creates the registry API. runningTasks is used to refuse directory migration
@@ -22,6 +24,11 @@ func NewRegistryApi(service *appRegistry.Service, runningTasks func() (int, erro
 		runningTasks = func() (int, error) { return 0, nil }
 	}
 	return &RegistryApi{service: service, runningTasks: runningTasks}
+}
+
+// SetAuditLogger installs the application.log sink for registry and plugin actions.
+func (a *RegistryApi) SetAuditLogger(fn func(logging.AppRecord)) {
+	a.audit = fn
 }
 
 // GetRegistryPlugins lists the plugins the configured registries offer for the current platform,
@@ -62,6 +69,21 @@ func (a *RegistryApi) InstallPlugin(pluginID, registryName string, overwrite boo
 	if result.Item != nil {
 		plugin := registryItemToDto(*result.Item)
 		dto.Plugin = &plugin
+		if result.Status == appRegistry.InstallStatusInstalled {
+			event := logging.EventPluginInstall
+			msg := "plugin installed"
+			if overwrite {
+				event = logging.EventPluginUpdate
+				msg = "plugin updated"
+			}
+			a.auditRecord(logging.AppRecord{
+				Level:        logging.LevelInfo,
+				Event:        event,
+				Msg:          msg,
+				PluginID:     pluginID,
+				RegistryName: registryName,
+			})
+		}
 	}
 	return dto, nil
 }
@@ -71,6 +93,12 @@ func (a *RegistryApi) UninstallPlugin(pluginID string) error {
 	if err := a.service.Uninstall(pluginID); err != nil {
 		return fmt.Errorf("uninstall plugin %s: %w", pluginID, err)
 	}
+	a.auditRecord(logging.AppRecord{
+		Level:    logging.LevelInfo,
+		Event:    logging.EventPluginRemove,
+		Msg:      "plugin uninstalled",
+		PluginID: pluginID,
+	})
 	return nil
 }
 
@@ -127,6 +155,12 @@ func (a *RegistryApi) AddRegistry(name, address string) (*RegistryAddResultDto, 
 	if err != nil {
 		return nil, fmt.Errorf("add registry %s: %w", name, err)
 	}
+	a.auditRecord(logging.AppRecord{
+		Level:        logging.LevelInfo,
+		Event:        logging.EventRegistryAdd,
+		Msg:          "registry added",
+		RegistryName: result.Name,
+	})
 	return &RegistryAddResultDto{
 		Name:    result.Name,
 		Plugins: result.Plugins,
@@ -139,7 +173,19 @@ func (a *RegistryApi) RemoveRegistry(name string) error {
 	if err := a.service.RemoveRegistry(name); err != nil {
 		return fmt.Errorf("remove registry %s: %w", name, err)
 	}
+	a.auditRecord(logging.AppRecord{
+		Level:        logging.LevelInfo,
+		Event:        logging.EventRegistryRemove,
+		Msg:          "registry removed",
+		RegistryName: name,
+	})
 	return nil
+}
+
+func (a *RegistryApi) auditRecord(rec logging.AppRecord) {
+	if a.audit != nil {
+		a.audit(rec)
+	}
 }
 
 // TestGitHubProxies probes each configured GitHub mirror prefix sequentially through a tiny GitHub

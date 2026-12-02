@@ -22,6 +22,13 @@ export function CancelTask(taskID: string): $CancellablePromise<$models.CancelTa
 }
 
 /**
+ * DeleteAllTasks removes every finished task from the list. Running tasks are kept.
+ */
+export function DeleteAllTasks(): $CancellablePromise<$models.DeleteAllTasksResponse | null> {
+    return $Call.ByID(4082244967);
+}
+
+/**
  * DeleteTask deletes a task
  */
 export function DeleteTask(taskID: string): $CancellablePromise<$models.DeleteTaskResponse | null> {
@@ -43,7 +50,29 @@ export function GetTaskOutput(taskID: string): $CancellablePromise<$models.Outpu
 }
 
 /**
- * GetTasks returns all tasks
+ * GetTaskOutputDetail returns the decompressed stdout/stderr of one run plus its task metadata.
+ */
+export function GetTaskOutputDetail(runningID: string): $CancellablePromise<$models.TaskOutputDetailDto | null> {
+    return $Call.ByID(3620218532, runningID);
+}
+
+/**
+ * GetTaskPage returns one page of the persisted task list. search filters by plugin id, tab name
+ * and command (case-insensitive substring).
+ */
+export function GetTaskPage(page: number, pageSize: number, search: string): $CancellablePromise<$models.TaskPageDto | null> {
+    return $Call.ByID(3558613763, page, pageSize, search);
+}
+
+/**
+ * GetTaskParams returns the sanitized parameter snapshot stored with a task (used by rerun).
+ */
+export function GetTaskParams(taskID: string): $CancellablePromise<$models.TaskParamsDto | null> {
+    return $Call.ByID(15402638, taskID);
+}
+
+/**
+ * GetTasks returns all tasks (folded task.log entries, newest first).
  */
 export function GetTasks(): $CancellablePromise<$models.TaskDto[] | null> {
     return $Call.ByID(243269137);

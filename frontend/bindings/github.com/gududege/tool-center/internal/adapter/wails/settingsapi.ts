@@ -40,3 +40,17 @@ export function SaveOpenTabs(tabs: $models.OpenTabDto[] | null, activeTabID: str
 export function SaveSettings(dto: $models.SettingsDto): $CancellablePromise<void> {
     return $Call.ByID(707650807, dto);
 }
+
+/**
+ * SetAuditLogger installs the application.log sink for user actions.
+ */
+export function SetAuditLogger(fn: any): $CancellablePromise<void> {
+    return $Call.ByID(2733921140, fn);
+}
+
+/**
+ * SetLogPolicyListener installs the sink that applies log policy changes immediately.
+ */
+export function SetLogPolicyListener(fn: any): $CancellablePromise<void> {
+    return $Call.ByID(89973355, fn);
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
+import { RotateCcw, Save } from 'lucide-react'
 import { ShadowFormHost, BorderedObjectFieldTemplate } from '../../components/ui/ShadowFormHost'
 import {
   Dialog,
@@ -32,17 +33,19 @@ import { systemApi } from '../../services/systemApi'
 import {
   buildGeneralUiSchema,
   buildInterpreterUiSchema,
-  DEFAULT_PLUGIN_DIRECTORY,
-  DEFAULT_REGISTRY_DIRECTORY,
+  DEFAULT_MAX_OUTPUT_LINES,
   DEFAULT_RUNNER_OPTIONS,
   DEFAULT_RUNNER_PATHS,
   getGeneralSchema,
   getInterpreterSchema,
-  getPluginsSchema,
   INTERPRETERS,
-  PLUGINS_UI_SCHEMA,
 } from './settingsSchema'
 import { buildResetPatch, type SettingsTab } from './resetDefaults'
+import { DataTab, defaultDataForm, validateDataForm, type DataFormValue } from './DataTab'
+import {
+  DataMigrationDialog,
+  type DataMigrationRequest,
+} from './DataMigrationDialog'
 import {
   getProxySchema,
   getProxyUiSchema,
@@ -68,15 +71,14 @@ import {
   type AppearanceSettings,
 } from '../../lib/appearance'
 import { fontApi } from '../../services/fontApi'
-import { registryApi } from '../../services/registryApi'
+import { dataApi } from '../../services/dataApi'
 import type {
   AppInfoDto,
+  DataMigrationMode,
+  DataMigrationResultDto,
   FontInfoDto,
-  RegistryMigrationMode,
-  RegistryMigrationResultDto,
   SettingsDto,
 } from '../../types'
-import { RegistryMigrationDialog, type RegistryMigrationRequest } from './RegistryMigrationDialog'
 
 type FormData = Record<string, unknown>
 
@@ -105,13 +107,18 @@ function initGeneralData(s: SettingsDto): FormData {
     monoFontFamily: normalizeMonoFont(s.monoFontFamily),
     fontSize: s.fontSize ?? DEFAULT_APPEARANCE.fontSize,
     fontWeight: s.fontWeight ?? DEFAULT_APPEARANCE.fontWeight,
+    maxOutputLines: s.maxOutputLines ?? DEFAULT_MAX_OUTPUT_LINES,
   }
 }
 
-function initPluginsData(s: SettingsDto): FormData {
+function initDataData(s: SettingsDto): DataFormValue {
+  const fallback = defaultDataForm()
   return {
-    pluginDirectory: s.pluginDirectory ?? DEFAULT_PLUGIN_DIRECTORY,
-    registryDirectory: s.registryDirectory ?? DEFAULT_REGISTRY_DIRECTORY,
+    dataDirectory: s.dataDirectory || fallback.dataDirectory,
+    level: s.log?.level ?? fallback.level,
+    retentionDays: s.log?.retentionDays ?? fallback.retentionDays,
+    compressThresholdMiB: s.log?.compressThresholdMiB ?? fallback.compressThresholdMiB,
+    maxInlineMiB: s.log?.maxInlineMiB ?? fallback.maxInlineMiB,
   }
 }
 
@@ -134,27 +141,20 @@ function buildRunnerMaps(data: FormData) {
   return { runnerPaths, runnerOptions }
 }
 
-/** Summary shown after the old registry data was moved to the new directory. */
+/** Summary shown after the old data was moved to the new directory. */
 function migrationToastMessage(
   t: (key: string, fallback?: string) => string,
-  result: RegistryMigrationResultDto,
+  result: DataMigrationResultDto,
   targetDir: string,
 ): string {
-  let message = fillTemplate(t('toast.registry_migrated', 'Migrated {count} file(s) to {path}'), {
+  let message = fillTemplate(t('toast.data_migrated', 'Moved {count} file(s) to {path}'), {
     count: String(result.migrated),
     path: targetDir,
   })
-  if (result.skipped > 0) {
-    message +=
-      ' · ' +
-      fillTemplate(t('toast.registry_migration_skipped', 'kept {count} existing file(s)'), {
-        count: String(result.skipped),
-      })
-  }
   if (result.deleted > 0) {
     message +=
       ' · ' +
-      fillTemplate(t('toast.registry_migration_deleted', 'removed {count} old file(s)'), {
+      fillTemplate(t('toast.data_migration_deleted', 'removed {count} old file(s)'), {
         count: String(result.deleted),
       })
   }
@@ -188,6 +188,7 @@ interface SettingsPageProps {
 
 export function SettingsPage({ open, onClose }: SettingsPageProps) {
   const { saveSettings } = useSettingsStore()
+  const plugins = usePluginStore((s) => s.plugins)
   const { t } = useT()
   // next-themes provides theme state centrally, so no MutationObserver on the html class is needed.
   const { resolvedTheme } = useTheme()
@@ -195,7 +196,7 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
 
   const [tab, setTab] = useState<SettingsTab>('general')
   const [generalData, setGeneralData] = useState<FormData>({})
-  const [pluginsData, setPluginsData] = useState<FormData>({})
+  const [dataData, setDataData] = useState<DataFormValue>(() => defaultDataForm())
   const [interpreterData, setInterpreterData] = useState<FormData>({})
   const [proxyData, setProxyData] = useState<FormData>(() => initProxyData(null))
   const [appInfo, setAppInfo] = useState<AppInfoDto | null>(null)
@@ -203,12 +204,11 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
   const [resetOpen, setResetOpen] = useState(false)
   // Non-null while the "wait for the running tasks" dialog is shown (the save/reset was refused).
   const [blockedTasks, setBlockedTasks] = useState<number | null>(null)
-  // Pending "what happens to the old registry data?" question; the save flow awaits its answer.
-  const [migrationPrompt, setMigrationPrompt] = useState<RegistryMigrationRequest | null>(null)
-  const migrationResolveRef = useRef<((mode: RegistryMigrationMode | null) => void) | null>(null)
+  // Pending "what happens to the old data?" question; the save flow awaits its answer.
+  const [migrationPrompt, setMigrationPrompt] = useState<DataMigrationRequest | null>(null)
+  const migrationResolveRef = useRef<((mode: DataMigrationMode | null) => void) | null>(null)
 
   const generalFormRef = useRef<any>(null)
-  const pluginsFormRef = useRef<any>(null)
   const interpreterFormRef = useRef<any>(null)
   const proxyFormRef = useRef<any>(null)
   // Shared by Save/Reset: ignore re-entry while waiting for the IPC write, so stale snapshots of whole-object writes don't overwrite each other
@@ -243,7 +243,7 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
     if (!current) return
     setTab('general')
     setGeneralData(initGeneralData(current))
-    setPluginsData(initPluginsData(current))
+    setDataData(initDataData(current))
     setInterpreterData(initInterpreterData(current))
     setProxyData(initProxyData(current))
     applyAppearance(current)
@@ -334,17 +334,17 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
     onClose()
   }, [onClose])
 
-  // The save flow pauses here while the user decides what happens to the old registry data.
-  const askMigrationMode = useCallback(
-    (request: RegistryMigrationRequest) =>
-      new Promise<RegistryMigrationMode | null>((resolve) => {
+  // The save flow pauses here while the user decides what happens to the old data.
+  const askDataMigration = useCallback(
+    (request: DataMigrationRequest) =>
+      new Promise<DataMigrationMode | null>((resolve) => {
         migrationResolveRef.current = resolve
         setMigrationPrompt(request)
       }),
     [],
   )
 
-  const handleMigrationSelect = useCallback((mode: RegistryMigrationMode | null) => {
+  const handleMigrationSelect = useCallback((mode: DataMigrationMode | null) => {
     const resolve = migrationResolveRef.current
     migrationResolveRef.current = null
     setMigrationPrompt(null)
@@ -352,7 +352,6 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
   }, [])
 
   const generalSchema = useMemo(() => getGeneralSchema(t), [t])
-  const pluginsSchema = useMemo(() => getPluginsSchema(t), [t])
   const interpreterSchema = useMemo(() => getInterpreterSchema(t), [t])
   const proxySchema = useMemo(() => getProxySchema(t, { github: false }), [t])
   const proxyUiSchema = useMemo(() => getProxyUiSchema(t, { github: false }), [t])
@@ -371,9 +370,10 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
         setTab('general')
         return
       }
-      const pluginsValid = pluginsFormRef.current?.validateForm?.() ?? true
-      if (!pluginsValid) {
-        setTab('plugins')
+      const dataError = validateDataForm(dataData)
+      if (dataError) {
+        setTab('data')
+        toast.error(t(dataError))
         return
       }
       const interpreterValid = interpreterFormRef.current?.validateForm?.() ?? true
@@ -389,14 +389,6 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
       const current = useSettingsStore.getState().settings
       if (!current) return
       const { runnerPaths, runnerOptions } = buildRunnerMaps(interpreterData)
-      // An empty directory field is ignored by SaveSettings (it keeps the stored value). Resolve it
-      // here as well, so the copy kept in the Zustand store matches what ends up on disk.
-      const nextPluginDirectory =
-        String(pluginsData.pluginDirectory ?? '') || current.pluginDirectory || DEFAULT_PLUGIN_DIRECTORY
-      const nextRegistryDirectory =
-        String(pluginsData.registryDirectory ?? '') ||
-        current.registryDirectory ||
-        DEFAULT_REGISTRY_DIRECTORY
       const next: SettingsDto = {
         ...current,
         accentColor: String(generalData.accentColor ?? DEFAULT_APPEARANCE.accentColor),
@@ -404,20 +396,24 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
         monoFontFamily: normalizeMonoFont(String(generalData.monoFontFamily ?? '')),
         fontSize: Number(generalData.fontSize) || DEFAULT_APPEARANCE.fontSize,
         fontWeight: Number(generalData.fontWeight) || DEFAULT_APPEARANCE.fontWeight,
-        pluginDirectory: nextPluginDirectory,
-        registryDirectory: nextRegistryDirectory,
+        maxOutputLines: Number(generalData.maxOutputLines) || DEFAULT_MAX_OUTPUT_LINES,
+        dataDirectory: dataData.dataDirectory.trim() || current.dataDirectory,
+        log: {
+          level: dataData.level,
+          retentionDays: dataData.retentionDays,
+          compressThresholdMiB: dataData.compressThresholdMiB,
+          maxInlineMiB: dataData.maxInlineMiB,
+        },
         runnerPaths,
         runnerOptions,
         proxy: readProxyData(proxyData),
       }
 
-      const pluginDirectoryChanged = nextPluginDirectory !== current.pluginDirectory
-      const registryDirectoryChanged = nextRegistryDirectory !== current.registryDirectory
-      const directoryChanged = pluginDirectoryChanged || registryDirectoryChanged
+      const dataDirectoryChanged = next.dataDirectory !== current.dataDirectory
 
-      // A task started from the current directories is still running: swapping them now would
-      // leave the process pointing at files the plugin scan no longer sees.
-      if (directoryChanged) {
+      // A task started from the current directory is still running: swapping it now would leave
+      // the process pointing at files the plugin scan no longer sees.
+      if (dataDirectoryChanged) {
         const active = countActiveTasks(useTaskStore.getState().tasks)
         if (active > 0) {
           setBlockedTasks(active)
@@ -425,18 +421,17 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
         }
       }
 
-      // A changed registry directory may leave the old registry data behind: ask what to do with it
-      // before anything is written. The move itself runs after the save succeeds, so a rejected save
-      // never destroys data for a setting that was not applied.
-      const oldRegistryDirectory = current.registryDirectory ?? DEFAULT_REGISTRY_DIRECTORY
-      let migrationMode: RegistryMigrationMode | null = null
-      if (registryDirectoryChanged) {
+      // The old data may be left behind: ask what to do before anything is written. The move runs
+      // after the save succeeds, so a rejected save never destroys data for a setting that was not
+      // applied. "skip" only switches and activates the new location.
+      let migrationMode: DataMigrationMode = 'skip'
+      if (dataDirectoryChanged) {
         try {
-          const state = await registryApi.inspectDirectory(oldRegistryDirectory, nextRegistryDirectory)
+          const state = await dataApi.inspect(current.dataDirectory, next.dataDirectory)
           if (!state.same && state.oldHasData) {
-            const mode = await askMigrationMode({
-              oldDir: oldRegistryDirectory,
-              newDir: nextRegistryDirectory,
+            const mode = await askDataMigration({
+              oldDir: current.dataDirectory,
+              newDir: next.dataDirectory,
               newHasData: state.newHasData,
             })
             // Cancelled: keep the old directory setting and the old data untouched.
@@ -445,7 +440,7 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
           }
         } catch (error) {
           toast.error(
-            `${t('toast.registry_migration_failed', 'Registry data migration failed')}: ${
+            `${t('toast.data_migration_failed', 'Data directory migration failed')}: ${
               error instanceof Error ? error.message : String(error)
             }`,
           )
@@ -471,39 +466,29 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
       }
       applyAppearance(next)
       toast.success(t('toast.settings_saved'))
-      if (pluginDirectoryChanged) {
-        // The plugin directory takes effect immediately: rescan and refresh the sidebar. Reload
-        // also closes tabs whose plugin vanished from the new directory.
-        void usePluginStore.getState().reloadPlugins()
-      }
-      if (migrationMode) {
-        let result: RegistryMigrationResultDto
+
+      if (dataDirectoryChanged) {
         try {
-          result = await registryApi.migrateDirectory(
-            oldRegistryDirectory,
-            nextRegistryDirectory,
-            migrationMode,
-          )
+          const result = await dataApi.migrate(current.dataDirectory, next.dataDirectory, migrationMode)
+          if (migrationMode !== 'skip') {
+            toast.success(migrationToastMessage(t, result, next.dataDirectory))
+          }
         } catch (error) {
           toast.error(
-            `${t('toast.registry_migration_failed', 'Registry data migration failed')}: ${
+            `${t('toast.data_migration_failed', 'Data directory migration failed')}: ${
               error instanceof Error ? error.message : String(error)
             }`,
           )
-          onClose()
-          return
         }
-        if (migrationMode === 'delete') {
-          toast.success(t('toast.registry_data_deleted', 'Old registry directory deleted'))
-        } else {
-          toast.success(migrationToastMessage(t, result, nextRegistryDirectory))
-        }
+        // The directory takes effect immediately: rescan and refresh the sidebar. Reload also closes
+        // tabs whose plugin vanished from the new directory.
+        void usePluginStore.getState().reloadPlugins()
       }
       onClose()
     } finally {
       busyRef.current = false
     }
-  }, [generalData, pluginsData, interpreterData, proxyData, saveSettings, askMigrationMode, t, onClose])
+  }, [generalData, dataData, interpreterData, proxyData, saveSettings, askDataMigration, t, onClose])
 
   // Reset: resets only the visible options of the current tab and persists immediately after confirmation (Save still saves everything).
   const handleReset = useCallback(async () => {
@@ -514,30 +499,13 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
 
     try {
       const next: SettingsDto = { ...current, ...patch }
-      // Reset can also restore the directory defaults: lock it while tasks are running.
-      const nextPluginDirectory = next.pluginDirectory || current.pluginDirectory
-      const nextRegistryDirectory = next.registryDirectory || current.registryDirectory
-      const pluginDirectoryChanged = nextPluginDirectory !== current.pluginDirectory
-      if (
-        pluginDirectoryChanged ||
-        nextRegistryDirectory !== current.registryDirectory
-      ) {
-        const active = countActiveTasks(useTaskStore.getState().tasks)
-        if (active > 0) {
-          setBlockedTasks(active)
-          return
-        }
-      }
 
       await saveSettings(next)
-      if (pluginDirectoryChanged) {
-        void usePluginStore.getState().reloadPlugins()
-      }
       if (tab === 'general') {
         setGeneralData(initGeneralData(next))
         applyAppearance(next)
-      } else if (tab === 'plugins') {
-        setPluginsData(initPluginsData(next))
+      } else if (tab === 'data') {
+        setDataData(initDataData(next))
       } else if (tab === 'interpreter') {
         setInterpreterData(initInterpreterData(next))
       } else if (tab === 'proxy') {
@@ -592,8 +560,8 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
               <TabsTrigger value="general" className="flex-none px-3 text-xs">
                 {t('settings.tabs.general')}
               </TabsTrigger>
-              <TabsTrigger value="plugins" className="flex-none px-3 text-xs">
-                {t('settings.tabs.plugins')}
+              <TabsTrigger value="data" className="flex-none px-3 text-xs">
+                {t('settings.tabs.data')}
               </TabsTrigger>
               <TabsTrigger value="interpreter" className="flex-none px-3 text-xs">
                 {t('settings.tabs.interpreter')}
@@ -622,17 +590,11 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
                 onSubmit={() => {}}
               />
             </div>
-            <div className={tab === 'plugins' ? '' : 'hidden'}>
-              <ShadowFormHost
-                isDark={isDark}
-                schema={pluginsSchema}
-                uiSchema={PLUGINS_UI_SCHEMA}
-                formData={pluginsData}
-                onChange={(data) => setPluginsData(data)}
-                formRef={pluginsFormRef}
-                widgets={settingsWidgets}
-                templates={formTemplates}
-                onSubmit={() => {}}
+            <div className={tab === 'data' ? '' : 'hidden'}>
+              <DataTab
+                value={dataData}
+                onChange={setDataData}
+                pluginCount={plugins.length}
               />
             </div>
             <div className={tab === 'interpreter' ? '' : 'hidden'}>
@@ -674,13 +636,13 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
                   <div className="text-xs text-muted-foreground">
                     {t('settings.about.repository')}
                   </div>
-                  <button
-                    type="button"
-                    className="mt-1 break-all text-left text-sm text-primary underline-offset-4 hover:underline"
+                  <Button
+                    variant="link"
+                    className="mt-1 h-auto justify-start px-0 text-left text-sm whitespace-normal break-all"
                     onClick={handleOpenRepository}
                   >
                     {appInfo?.repository ?? '—'}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -691,11 +653,8 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
           <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-4">
             <AlertDialog open={resetOpen} onOpenChange={setResetOpen}>
               <AlertDialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                >
+                <Button variant="soft" size="sm" danger>
+                  <RotateCcw aria-hidden />
                   {t('button.reset_settings')}
                 </Button>
               </AlertDialogTrigger>
@@ -720,6 +679,7 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
               </AlertDialogContent>
             </AlertDialog>
             <Button size="sm" onClick={handleSave}>
+              <Save aria-hidden />
               {t('button.save_settings')}
             </Button>
           </div>
@@ -727,7 +687,7 @@ export function SettingsPage({ open, onClose }: SettingsPageProps) {
       </DialogContent>
 
       {/* Sits above the settings dialog while a save waits for the registry directory decision. */}
-      <RegistryMigrationDialog request={migrationPrompt} onSelect={handleMigrationSelect} />
+      <DataMigrationDialog request={migrationPrompt} onSelect={handleMigrationSelect} />
 
       {/* Directory settings are locked while tasks are running; this is informational only
           (no "save anyway" path, on purpose). */}

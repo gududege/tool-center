@@ -32,6 +32,9 @@ type InstalledLister interface {
 // the values read at startup.
 type SettingsProvider = appSettings.SettingsProvider
 
+// DataPathsProvider resolves the live plugin and registry directories from DataDirectory.
+type DataPathsProvider = appSettings.DataPathsProvider
+
 // Item is a registry entry together with the locally installed version (empty when not installed).
 // RegistryName is the configured name of the registry that advertises the entry.
 type Item struct {
@@ -86,6 +89,7 @@ type Service struct {
 	installer   *infraRegistry.Installer
 	puller      *infraRegistry.Puller
 	settings    SettingsProvider
+	paths       DataPathsProvider
 	installed   InstalledLister
 	activeTasks func(pluginID string) (int, error)
 	goos        string
@@ -102,7 +106,7 @@ type Service struct {
 // NewService creates the registry service. activeTasks reports how many tasks of one plugin have
 // not reached a terminal state; installs and removals of that plugin are refused while it is
 // non-zero. A nil function means "nothing is ever running".
-func NewService(settingsProvider SettingsProvider, installed InstalledLister, activeTasks func(string) (int, error)) *Service {
+func NewService(settingsProvider SettingsProvider, installed InstalledLister, activeTasks func(string) (int, error), paths ...DataPathsProvider) *Service {
 	if activeTasks == nil {
 		activeTasks = func(string) (int, error) { return 0, nil }
 	}
@@ -133,11 +137,32 @@ func NewService(settingsProvider SettingsProvider, installed InstalledLister, ac
 		installer:   infraRegistry.NewInstaller(proxyProvider, infraRegistry.WithCommitGuard(commitGuard)),
 		puller:      infraRegistry.NewPuller(proxyProvider),
 		settings:    settingsProvider,
+		paths:       firstPathProvider(paths),
 		installed:   installed,
 		activeTasks: activeTasks,
 		goos:        runtime.GOOS,
 		goarch:      runtime.GOARCH,
 	}
+}
+
+func firstPathProvider(paths []DataPathsProvider) DataPathsProvider {
+	if len(paths) > 0 {
+		return paths[0]
+	}
+	return nil
+}
+
+// directories resolves the live plugin and registry directories. The legacy settings fields are
+// only a fallback for callers that do not configure a provider (tests).
+func (s *Service) directories(cfg *settings.Settings) (pluginsDir, registryDir string, err error) {
+	if s.paths != nil {
+		paths, pathErr := s.paths()
+		if pathErr != nil {
+			return "", "", pathErr
+		}
+		return paths.Plugins, paths.Registry, nil
+	}
+	return cfg.PluginDirectory, cfg.RegistryDirectory, nil
 }
 
 // Busy reports whether an install, uninstall, registry pull or removal is in flight. These
@@ -156,7 +181,11 @@ func (s *Service) List() ([]Item, []domainRegistry.Issue, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	entries, issues, err := s.loader.Load(cfg.RegistryDirectory)
+	_, registryDir, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return nil, nil, dirErr
+	}
+	entries, issues, err := s.loader.Load(registryDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			// The registry directory does not exist until the first registry is added; that is the
@@ -174,7 +203,7 @@ func (s *Service) List() ([]Item, []domainRegistry.Issue, error) {
 		}
 		items = append(items, Item{
 			Entry:            entry,
-			RegistryName:     s.registryName(cfg.RegistryDirectory, entry.Source),
+			RegistryName:     s.registryName(registryDir, entry.Source),
 			InstalledVersion: installedVersions[entry.ID],
 		})
 	}
@@ -189,6 +218,10 @@ func (s *Service) Install(id, registryName string, overwrite bool) (*InstallResu
 	if err != nil {
 		return nil, err
 	}
+	pluginsDir, registryDir, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return nil, dirErr
+	}
 	if strings.TrimSpace(registryName) == "" {
 		return nil, fmt.Errorf("no registry selected for plugin %s", id)
 	}
@@ -198,7 +231,7 @@ func (s *Service) Install(id, registryName string, overwrite bool) (*InstallResu
 	s.beginOp()
 	defer s.endOp()
 
-	entry, err := s.findEntry(cfg.RegistryDirectory, id, registryName)
+	entry, err := s.findEntry(registryDir, id, registryName)
 	if err != nil {
 		return nil, err
 	}
@@ -211,11 +244,11 @@ func (s *Service) Install(id, registryName string, overwrite bool) (*InstallResu
 		return &InstallResult{Status: InstallStatusBusy}, nil
 	}
 
-	if _, statErr := os.Stat(filepath.Join(cfg.PluginDirectory, id)); statErr == nil && !overwrite {
+	if _, statErr := os.Stat(filepath.Join(pluginsDir, id)); statErr == nil && !overwrite {
 		return &InstallResult{Status: InstallStatusConflict}, nil
 	}
 
-	record, err := s.installer.Install(cfg.PluginDirectory, *entry, registryName)
+	record, err := s.installer.Install(pluginsDir, *entry, registryName)
 	if err != nil {
 		return nil, err
 	}
@@ -235,6 +268,10 @@ func (s *Service) Uninstall(id string) error {
 	if err != nil {
 		return err
 	}
+	pluginsDir, _, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return dirErr
+	}
 
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
@@ -248,7 +285,7 @@ func (s *Service) Uninstall(id string) error {
 	if count > 0 {
 		return fmt.Errorf("plugin %s is running; stop its tasks before removing it", id)
 	}
-	return s.installer.Uninstall(cfg.PluginDirectory, id)
+	return s.installer.Uninstall(pluginsDir, id)
 }
 
 // Registries returns the configured plugin sources.
@@ -257,7 +294,11 @@ func (s *Service) Registries() ([]domainRegistry.Registry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return infraRegistry.LoadRegistries(cfg.RegistryDirectory)
+	_, registryDir, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return nil, dirErr
+	}
+	return infraRegistry.LoadRegistries(registryDir)
 }
 
 // AddRegistry fetches a registry address, stores it below the registry directory and remembers it.
@@ -266,18 +307,22 @@ func (s *Service) AddRegistry(name, address string) (*domainRegistry.AddResult, 
 	if err != nil {
 		return nil, err
 	}
+	_, registryDir, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return nil, dirErr
+	}
 
 	s.installMu.Lock()
 	defer s.installMu.Unlock()
 	s.beginOp()
 	defer s.endOp()
 
-	registries, err := infraRegistry.LoadRegistries(cfg.RegistryDirectory)
+	registries, err := infraRegistry.LoadRegistries(registryDir)
 	if err != nil {
 		return nil, err
 	}
 
-	result, err := s.puller.Pull(cfg.RegistryDirectory, domainRegistry.Registry{
+	result, err := s.puller.Pull(registryDir, domainRegistry.Registry{
 		Name:    name,
 		Address: strings.TrimSpace(address),
 	})
@@ -302,7 +347,7 @@ func (s *Service) AddRegistry(name, address string) (*domainRegistry.AddResult, 
 			AddedAt: addedAt,
 		})
 	}
-	if err := infraRegistry.SaveRegistries(cfg.RegistryDirectory, registries); err != nil {
+	if err := infraRegistry.SaveRegistries(registryDir, registries); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -313,6 +358,10 @@ func (s *Service) RemoveRegistry(name string) error {
 	cfg, err := s.currentSettings()
 	if err != nil {
 		return err
+	}
+	_, registryDir, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return dirErr
 	}
 
 	s.installMu.Lock()
@@ -325,7 +374,7 @@ func (s *Service) RemoveRegistry(name string) error {
 		return fmt.Errorf("invalid registry name %q", name)
 	}
 
-	registries, err := infraRegistry.LoadRegistries(cfg.RegistryDirectory)
+	registries, err := infraRegistry.LoadRegistries(registryDir)
 	if err != nil {
 		return err
 	}
@@ -335,10 +384,10 @@ func (s *Service) RemoveRegistry(name string) error {
 			kept = append(kept, registry)
 		}
 	}
-	if err := infraRegistry.SaveRegistries(cfg.RegistryDirectory, kept); err != nil {
+	if err := infraRegistry.SaveRegistries(registryDir, kept); err != nil {
 		return err
 	}
-	return infraRegistry.RemoveRegistryDir(cfg.RegistryDirectory, trimmed)
+	return infraRegistry.RemoveRegistryDir(registryDir, trimmed)
 }
 
 // InspectRegistryDirectory reports whether switching the registry directory would leave registry
@@ -374,6 +423,10 @@ func (s *Service) Installed() ([]InstalledItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	_, registryDir, dirErr := s.directories(cfg)
+	if dirErr != nil {
+		return nil, dirErr
+	}
 	plugins, err := s.installed.List()
 	if err != nil {
 		return nil, err
@@ -382,13 +435,13 @@ func (s *Service) Installed() ([]InstalledItem, error) {
 	// A missing or broken registry directory only means "no updates known"; the installed list
 	// itself must still render.
 	offers := make(map[string][]Update)
-	if entries, _, loadErr := s.loader.Load(cfg.RegistryDirectory); loadErr == nil {
+	if entries, _, loadErr := s.loader.Load(registryDir); loadErr == nil {
 		for _, entry := range entries {
 			if !domainRegistry.PlatformMatches(entry.Platforms, s.goos, s.goarch) {
 				continue
 			}
 			offers[entry.ID] = append(offers[entry.ID], Update{
-				RegistryName: s.registryName(cfg.RegistryDirectory, entry.Source),
+				RegistryName: s.registryName(registryDir, entry.Source),
 				Version:      entry.Version,
 			})
 		}
@@ -415,7 +468,7 @@ func (s *Service) Installed() ([]InstalledItem, error) {
 			if item.Version == "" {
 				item.Version = record.Version
 			}
-			if record.RegistryName != "" && registryExists(cfg.RegistryDirectory, record.RegistryName) {
+			if record.RegistryName != "" && registryExists(registryDir, record.RegistryName) {
 				item.Registry = record.RegistryName
 			}
 		}

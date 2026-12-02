@@ -34,10 +34,9 @@ func TestRepository_SaveAndLoad(t *testing.T) {
 	repo := NewRepository(tmpFile)
 
 	s := &domainSettings.Settings{
-		Theme:           "light",
-		PluginDirectory: "./my-plugins",
-		MaxOutputLines:  5000,
-		MaxTaskHistory:  50,
+		Theme:          "light",
+		DataDirectory:  "./my-data",
+		MaxOutputLines: 5000,
 	}
 
 	if err := repo.Save(s); err != nil {
@@ -57,8 +56,8 @@ func TestRepository_SaveAndLoad(t *testing.T) {
 	if loaded.Theme != "light" {
 		t.Errorf("Theme = %s, want light", loaded.Theme)
 	}
-	if loaded.PluginDirectory != "./my-plugins" {
-		t.Errorf("PluginDirectory = %s, want ./my-plugins", loaded.PluginDirectory)
+	if loaded.DataDirectory != "./my-data" {
+		t.Errorf("DataDirectory = %s, want ./my-data", loaded.DataDirectory)
 	}
 	if loaded.MaxOutputLines != 5000 {
 		t.Errorf("MaxOutputLines = %d, want 5000", loaded.MaxOutputLines)
@@ -73,7 +72,6 @@ func TestRepository_Persistence(t *testing.T) {
 		Theme:            "system",
 		PluginDirectory:  "./plugins",
 		MaxOutputLines:   10000,
-		MaxTaskHistory:   100,
 		AutoReloadPlugins: true,
 	}
 	repo.Save(s)
@@ -139,7 +137,7 @@ func TestRepository_ConcurrentAccess(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		go func() {
 			s, _ := repo.Get()
-			s.MaxTaskHistory++
+			s.MaxOutputLines++
 			repo.Save(s)
 			done <- true
 		}()

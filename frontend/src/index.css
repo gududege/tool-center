@@ -344,3 +344,20 @@ body,
 @keyframes ansi-blink {
   50% { opacity: 0; }
 }
+
+/* Destructive triggers carry no separate color; a short hover nudge signals the action. */
+@keyframes danger-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+[data-danger='true']:hover:not(:disabled) {
+  animation: danger-nudge 280ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-danger='true']:hover:not(:disabled) {
+    animation: none;
+  }
+}

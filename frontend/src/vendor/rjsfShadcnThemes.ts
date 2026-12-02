@@ -110,4 +110,151 @@ export const appColorOverrideCss = `
 .text-muted-foreground {
   font-weight: inherit;
 }
+
+/* ---- App button primitives (Tailwind utilities do not reach the shadow tree) ---- */
+@keyframes app-danger-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+.app-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 4px);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.app-icon-btn:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.app-icon-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.app-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.app-icon-btn[data-danger='true']:hover:not(:disabled) {
+  animation: app-danger-nudge 280ms ease-in-out;
+}
+
+.app-ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: calc(var(--radius) - 4px);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+.app-ghost-btn:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.app-ghost-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.app-ghost-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.app-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 120ms, border-color 120ms, color 120ms;
+}
+.app-secondary-btn:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--input));
+  background: color-mix(in oklab, var(--primary) 8%, var(--background));
+  color: var(--primary);
+}
+.app-secondary-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.app-secondary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-choice {
+  transition: transform 120ms, box-shadow 120ms;
+}
+.app-choice:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.app-choice:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+}
+.app-choice:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-select-trigger {
+  display: flex;
+  width: 100%;
+  height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+.app-select-trigger:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--input));
+}
+.app-select-trigger:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
+}
+.app-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-icon-btn[data-danger='true']:hover:not(:disabled) {
+    animation: none;
+  }
+  .app-choice {
+    transition: none;
+  }
+}
 `

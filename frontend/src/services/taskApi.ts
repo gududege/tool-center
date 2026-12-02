@@ -8,12 +8,16 @@
 import * as backend from '@bindings/taskapi'
 import type {
   TaskDto,
+  TaskPageDto,
+  TaskParamsDto,
+  TaskOutputDetailDto,
   OutputEventDto,
   RunPluginRequest,
   RunPluginResponse,
   CancelTaskResponse,
   StopTaskResponse,
   DeleteTaskResponse,
+  DeleteAllTasksResponse,
 } from '../types'
 
 export const taskApi = {
@@ -24,8 +28,23 @@ export const taskApi = {
   async runPluginRaw(
     pluginId: string,
     formData: Record<string, unknown>,
+    options?: {
+      cmd?: string
+      tabName?: string
+      params?: Record<string, unknown>
+      sensitiveFields?: string[]
+      interactive?: boolean
+    },
   ): Promise<string> {
-    const response = (await backend.RunPlugin({ pluginId, formData } as any)) as RunPluginResponse
+    const response = (await backend.RunPlugin({
+      pluginId,
+      formData,
+      cmd: options?.cmd,
+      tabName: options?.tabName,
+      params: options?.params,
+      sensitiveFields: options?.sensitiveFields,
+      interactive: options?.interactive,
+    } as any)) as RunPluginResponse
     return response.taskId
   },
 
@@ -35,6 +54,18 @@ export const taskApi = {
 
   async getTasks(): Promise<TaskDto[]> {
     return (await backend.GetTasks()) as TaskDto[]
+  },
+
+  async getTaskPage(page: number, pageSize: number, search = ''): Promise<TaskPageDto> {
+    return (await backend.GetTaskPage(page, pageSize, search)) as TaskPageDto
+  },
+
+  async getTaskParams(taskId: string): Promise<TaskParamsDto> {
+    return (await backend.GetTaskParams(taskId)) as TaskParamsDto
+  },
+
+  async getTaskOutputDetail(runningId: string): Promise<TaskOutputDetailDto> {
+    return (await backend.GetTaskOutputDetail(runningId)) as TaskOutputDetailDto
   },
 
   async cancelTask(taskId: string): Promise<CancelTaskResponse> {
@@ -47,6 +78,10 @@ export const taskApi = {
 
   async deleteTask(taskId: string): Promise<DeleteTaskResponse> {
     return (await backend.DeleteTask(taskId)) as DeleteTaskResponse
+  },
+
+  async deleteAllTasks(): Promise<DeleteAllTasksResponse> {
+    return (await backend.DeleteAllTasks()) as DeleteAllTasksResponse
   },
 
   async getTaskOutput(taskId: string): Promise<OutputEventDto[]> {

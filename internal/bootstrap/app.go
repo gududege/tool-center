@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -12,11 +13,15 @@ import (
 	appSettings "github.com/gududege/tool-center/internal/application/settings"
 	appTask "github.com/gududege/tool-center/internal/application/task"
 	"github.com/gududege/tool-center/internal/domain/settings"
+	"github.com/gududege/tool-center/internal/infrastructure/apppaths"
 	"github.com/gududege/tool-center/internal/infrastructure/events"
 	"github.com/gududege/tool-center/internal/infrastructure/filesystem"
+	"github.com/gududege/tool-center/internal/infrastructure/logging"
 	infraSettings "github.com/gududege/tool-center/internal/infrastructure/persistence/settings"
 	processInfra "github.com/gududege/tool-center/internal/infrastructure/process"
+	"github.com/gududege/tool-center/internal/infrastructure/relayasset"
 	"github.com/gududege/tool-center/internal/infrastructure/repositories"
+	"github.com/gududege/tool-center/internal/infrastructure/terminal"
 )
 
 // WindowSizer abstracts window size reading (implemented by wails v3's application.Window,
@@ -33,6 +38,19 @@ type App struct {
 	SettingsRepo *infraSettings.Repository
 	SettingsSvc  *appSettings.Service
 	SettingsApi  *wails.SettingsApi
+
+	// Paths resolved at startup. The base directory is the executable's directory (the directory
+	// containing the .app bundle on macOS); settings.json and data/ live below it.
+	BaseDir      string
+	SettingsPath string
+	DataPaths    RuntimePaths
+	// StartupIssue is non-nil when the base directory is not writable or the data directories
+	// cannot be created. The app still starts so the frontend can show a blocking dialog and quit.
+	StartupIssue *StartupIssue
+	RuntimeApi   *wails.RuntimeApi
+	DataApi      *wails.DataApi
+	// Logs owns the four log streams; nil when the log directory could not be created.
+	Logs *logging.Manager
 
 	// Window size persistence (event-driven, debounced)
 	sizeMu           sync.Mutex
@@ -81,13 +99,45 @@ func Initialize(pluginSchema []byte) (*App, error) {
 	slog.Info("initializing application...")
 
 	// 1. Settings
-	settingsPath := "settings.json"
-	settingsRepo := infraSettings.NewRepository(settingsPath)
+	runtimePaths, startupIssue := prepareRuntimePaths()
+	settingsRepo := infraSettings.NewRepository(runtimePaths.SettingsPath)
 	if err := settingsRepo.Load(); err != nil {
+		// A corrupt settings file falls back to defaults; the app keeps running. Only a directory
+		// that cannot be written is fatal (reported through StartupIssue below).
 		slog.Warn("load settings", "error", err)
 	}
 	settingsSvc := appSettings.NewService(settingsRepo)
 	cfg, _ := settingsSvc.GetSettings()
+	if startupIssue == nil {
+		startupIssue = runtimePaths.applyDataDirectory(cfg)
+	}
+
+	// 2. Logs
+	// The manager owns <data>/log. It replaces the temporary text handler once it exists; the app
+	// keeps running without file logs when the directory could not be created (the startup dialog
+	// reports that and quits).
+	var logManager *logging.Manager
+	if startupIssue == nil {
+		logCfg := settings.LogSettings{}
+		if cfg != nil {
+			logCfg = cfg.Log
+		}
+		manager, logErr := logging.New(logging.Config{
+			Dir:                  runtimePaths.LogDirectory,
+			Level:                logging.ParseLevel(logCfg.Level),
+			RetentionDays:        logCfg.RetentionDays,
+			CompressThresholdMiB: logCfg.CompressThresholdMiB,
+			MaxInlineMiB:         logCfg.MaxInlineMiB,
+			AppVersion:           wails.AppVersion,
+		})
+		if logErr != nil {
+			startupIssue = &StartupIssue{Path: runtimePaths.LogDirectory, Message: "create log manager: " + logErr.Error()}
+		} else {
+			logManager = manager
+			slog.SetDefault(slog.New(logging.NewSlogHandler(logManager)))
+			logManager.Start()
+		}
+	}
 
 	// 2. Event Bus
 	eventBus := events.NewInMemoryBus()
@@ -105,7 +155,8 @@ func Initialize(pluginSchema []byte) (*App, error) {
 	processRunner := processInfra.NewRunner()
 
 	// 5. Application Services
-	pluginSvc := appPlugin.NewService(pluginRepo, pluginLoader, eventBus, settingsSvc.GetSettings)
+	dataPaths := appSettings.NewDataPathsProvider(runtimePaths.BaseDir, settingsSvc.GetSettings)
+	pluginSvc := appPlugin.NewService(pluginRepo, pluginLoader, eventBus, settingsSvc.GetSettings, dataPaths)
 	// The proxy is read live for every run: a change in Settings applies to the next task without a
 	// restart. Running tasks keep the environment they were started with.
 	proxyProvider := func() (settings.ProxySettings, error) {
@@ -124,18 +175,86 @@ func Initialize(pluginSchema []byte) (*App, error) {
 		}
 		return current.RunnerPaths, current.RunnerOptions, nil
 	}
-	taskSvc := appTask.NewService(taskRepo, pluginRepo, processRunner, paramBuilder, eventBus, cfg.MaxOutputLines, runnerConfigProvider, proxyProvider)
+	taskSvc := appTask.NewService(taskRepo, pluginRepo, processRunner, paramBuilder, eventBus, cfg.MaxOutputLines, runnerConfigProvider, proxyProvider, logManager)
+	// Interactive runs use a relay extracted next to the data directory; the extraction happens on
+	// the first interactive run (and again when the app version or relay payload changes).
+	relayPath := func() (string, error) {
+		paths, err := dataPaths()
+		if err != nil {
+			return "", err
+		}
+		return relayasset.Extract(filepath.Join(paths.Data, "bin"), wails.AppVersion)
+	}
+	taskSvc.SetTerminal(terminal.NewLauncher(), relayPath)
 	// The registry service refuses to touch a plugin whose tasks are still running, so it reads the
 	// live per-plugin count from the task service.
-	registrySvc := appRegistry.NewService(settingsSvc.GetSettings, pluginSvc, taskSvc.CountActiveForPlugin)
+	registrySvc := appRegistry.NewService(settingsSvc.GetSettings, pluginSvc, taskSvc.CountActiveForPlugin, dataPaths)
 
 	// 6. Wails APIs
 	// The settings and registry APIs refuse directory changes while a task is still active (and the
 	// settings API also while a plugin install or registry pull is in flight), so they read the live
 	// state from those services instead of a snapshot.
 	settingsApi := wails.NewSettingsApi(settingsSvc, taskSvc.CountActive, registrySvc.Busy)
-	pluginApi := wails.NewPluginApi(pluginSvc)
 	registryApi := wails.NewRegistryApi(registrySvc, taskSvc.CountActive)
+	runtimeApi := wails.NewRuntimeApi(wails.RuntimePathsDto{
+		BaseDir:           runtimePaths.BaseDir,
+		SettingsPath:      runtimePaths.SettingsPath,
+		DataDirectory:     runtimePaths.DataDirectory,
+		PluginsDirectory:  runtimePaths.PluginsDirectory,
+		RegistryDirectory: runtimePaths.RegistryDirectory,
+		LogDirectory:      runtimePaths.LogDirectory,
+		Writable:          runtimePaths.Writable,
+		StartupError:      startupIssue.Error(),
+	})
+	if logManager != nil {
+		runtimeApi.SetLogManager(logManager)
+	}
+	// The migration API activates the new location only after the files are in place (or after a
+	// skip decision), so the logger never opens a current file that a copy would overwrite.
+	dataApi := wails.NewDataApi(runtimePaths.BaseDir, taskSvc.CountActive, func() {
+		if logManager != nil {
+			// Windows refuses to rename/delete open files; close the old log files before moving.
+			logManager.CloseFiles()
+		}
+	}, func(dataDir string) error {
+		data, pluginsDir, registryDir, logsDir := apppaths.DataDirs(runtimePaths.BaseDir, dataDir)
+		if logManager != nil {
+			if err := logManager.SetDir(logsDir); err != nil {
+				return err
+			}
+		}
+		runtimeApi.UpdatePaths(wails.RuntimePathsDto{
+			BaseDir:           runtimePaths.BaseDir,
+			SettingsPath:      runtimePaths.SettingsPath,
+			DataDirectory:     data,
+			PluginsDirectory:  pluginsDir,
+			RegistryDirectory: registryDir,
+			LogDirectory:      logsDir,
+			Writable:          runtimePaths.Writable,
+		})
+		return nil
+	})
+	if startupIssue != nil {
+		slog.Error("startup path check failed", "path", startupIssue.Path, "error", startupIssue.Message)
+	}
+	if logManager != nil {
+		settingsApi.SetLogPolicyListener(func(policy settings.LogSettings) {
+			logManager.SetLogPolicy(
+				logging.ParseLevel(policy.Level),
+				policy.RetentionDays,
+				policy.CompressThresholdMiB,
+				policy.MaxInlineMiB,
+			)
+		})
+		audit := func(rec logging.AppRecord) {
+			if err := logManager.LogApp(rec); err != nil {
+				slog.Warn("write audit log", "event", rec.Event, "error", err)
+			}
+		}
+		settingsApi.SetAuditLogger(audit)
+		registryApi.SetAuditLogger(audit)
+	}
+	pluginApi := wails.NewPluginApi(pluginSvc)
 	taskApi := wails.NewTaskApi(taskSvc)
 	systemApi := wails.NewSystemApi()
 	fontApi := wails.NewFontApi()
@@ -157,6 +276,13 @@ func Initialize(pluginSchema []byte) (*App, error) {
 		SettingsRepo:     settingsRepo,
 		SettingsSvc:      settingsSvc,
 		SettingsApi:      settingsApi,
+		BaseDir:          runtimePaths.BaseDir,
+		SettingsPath:     runtimePaths.SettingsPath,
+		DataPaths:        runtimePaths,
+		StartupIssue:     startupIssue,
+		RuntimeApi:       runtimeApi,
+		DataApi:          dataApi,
+		Logs:             logManager,
 		EventBus:         eventBus,
 		EventBridge:      eventBridge,
 		PluginRepo:       pluginRepo,

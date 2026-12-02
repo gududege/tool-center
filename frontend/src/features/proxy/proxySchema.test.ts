@@ -88,8 +88,7 @@ describe('initial form data', () => {
 
   it('uses the stored values when present', () => {
     const data = initRegistryProxyData({
-      pluginDirectory: '',
-      registryDirectory: '',
+      dataDirectory: '',
       sidebarCollapsed: false,
       sidebarSize: 0,
       bottomPanelSize: 0,

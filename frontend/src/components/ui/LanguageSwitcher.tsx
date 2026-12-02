@@ -1,35 +1,31 @@
+import { Button } from './button'
 import { useT } from '../../contexts/TranslationContext'
-import { cn } from '@/lib/utils'
 
 export function LanguageSwitcher() {
   const { t, lang, setLanguage } = useT()
 
   return (
-    <div className="flex items-center gap-0.5 rounded-md border border-border bg-background text-xs">
-      <button
-        className={cn(
-          'rounded-l-md px-2.5 py-1.5 transition-colors',
-          lang === 'en'
-            ? 'bg-primary text-primary-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-        )}
+    <div className="inline-flex h-7 items-center overflow-hidden rounded-lg bg-primary/10">
+      <Button
+        variant={lang === 'en' ? 'default' : 'ghost'}
+        size="sm"
+        className="rounded-none px-2.5"
         onClick={() => setLanguage('en')}
         title={t('common.lang.en')}
+        aria-pressed={lang === 'en'}
       >
         EN
-      </button>
-      <button
-        className={cn(
-          'rounded-r-md px-2.5 py-1.5 transition-colors',
-          lang === 'zh'
-            ? 'bg-primary text-primary-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-        )}
+      </Button>
+      <Button
+        variant={lang === 'zh' ? 'default' : 'ghost'}
+        size="sm"
+        className="rounded-none px-2.5"
         onClick={() => setLanguage('zh')}
         title={t('common.lang.zh')}
+        aria-pressed={lang === 'zh'}
       >
         中
-      </button>
+      </Button>
     </div>
   )
 }

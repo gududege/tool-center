@@ -93,17 +93,17 @@ function TreeNode({ node, depth, onSelect }: TreeNodeProps) {
     <div>
       <button
         className={cn(
-          'flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-          'transition-colors outline-none focus-visible:bg-sidebar-accent',
+          'flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-sm transition-colors outline-none',
+          'hover:bg-primary/10 hover:text-foreground focus-visible:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/50',
         )}
         style={{ paddingLeft: `${10 + depth * 16}px` }}
         onClick={handleClick}
       >
         {hasChildren && (
           expanded ? (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           )
         )}
         <span className={cn(node.pluginId ? 'font-normal' : 'font-medium text-muted-foreground')}>
@@ -156,13 +156,13 @@ export function Sidebar() {
         <span className="text-xs font-semibold uppercase text-muted-foreground">{t('sidebar.title')}</span>
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon"
           className="text-muted-foreground"
           onClick={() => reloadPlugins()}
           title={t('sidebar.reload')}
           aria-label={t('sidebar.reload')}
         >
-          <RotateCw />
+          <RotateCw aria-hidden />
         </Button>
       </div>
       <ScrollArea className="flex-1">
@@ -189,7 +189,7 @@ export function Sidebar() {
           onClick={() => usePluginsManagerStore.getState().setOpen(true)}
           title={t('plugins_manager.title', 'Plugins Manager')}
         >
-          <Package />
+          <Package aria-hidden />
           <span className="truncate">{t('plugins_manager.title', 'Plugins Manager')}</span>
         </Button>
       </div>

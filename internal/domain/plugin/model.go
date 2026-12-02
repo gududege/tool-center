@@ -26,6 +26,6 @@ type Plugin struct {
 	Navigation Navigation
 	Form       FormDefinition
 	Execution  ExecutionDefinition
-	// Directory is the plugin's directory in the file system, used to read and write plugin-local files such as history.json.
+	// Directory is the plugin's directory in the file system, used to read and write plugin-local files such as presets.json.
 	Directory string
 }

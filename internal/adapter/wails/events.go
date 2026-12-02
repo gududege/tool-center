@@ -77,7 +77,7 @@ func (b *EventBridge) toTaskCreated(e events.DomainEvent) any {
 	if !ok {
 		return nil
 	}
-	return TaskCreatedEvent{TaskID: event.TaskID, PluginID: event.PluginID}
+	return TaskCreatedEvent{TaskID: event.TaskID, PluginID: event.PluginID, TaskType: event.TaskType}
 }
 
 func (b *EventBridge) toTaskStarted(e events.DomainEvent) any {

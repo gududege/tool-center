@@ -82,10 +82,12 @@ func (s *Service) UpdateWindowSize(width, height int) error {
 // `<pluginId>_<n>`. Values beyond maxOpenTabs are ignored.
 func sanitizeOpenTabs(tabs []settings.OpenTab) []settings.OpenTab {
 	type candidate struct {
-		pluginID string
-		id       string
-		name     string
-		formData map[string]any
+		pluginID    string
+		id          string
+		name        string
+		formData    map[string]any
+		interactive *bool
+		preview     *bool
 	}
 
 	candidates := make([]candidate, 0, len(tabs))
@@ -103,7 +105,14 @@ func sanitizeOpenTabs(tabs []settings.OpenTab) []settings.OpenTab {
 		if id := strings.TrimSpace(tab.ID); id != "" {
 			reservedIDs[id] = true
 		}
-		candidates = append(candidates, candidate{pluginID: pluginID, id: strings.TrimSpace(tab.ID), name: name, formData: tab.FormData})
+		candidates = append(candidates, candidate{
+			pluginID:    pluginID,
+			id:          strings.TrimSpace(tab.ID),
+			name:        name,
+			formData:    tab.FormData,
+			interactive: tab.Interactive,
+			preview:     tab.Preview,
+		})
 	}
 
 	cleaned := make([]settings.OpenTab, 0, len(candidates))
@@ -141,11 +150,21 @@ func sanitizeOpenTabs(tabs []settings.OpenTab) []settings.OpenTab {
 		}
 		usedNames[strings.ToLower(name)] = true
 
+		interactive := true
+		if c.interactive != nil {
+			interactive = *c.interactive
+		}
+		preview := true
+		if c.preview != nil {
+			preview = *c.preview
+		}
 		cleaned = append(cleaned, settings.OpenTab{
-			ID:       id,
-			PluginID: c.pluginID,
-			Name:     name,
-			FormData: c.formData,
+			ID:          id,
+			PluginID:    c.pluginID,
+			Name:        name,
+			FormData:    c.formData,
+			Interactive: &interactive,
+			Preview:     &preview,
 		})
 	}
 	return cleaned

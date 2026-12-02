@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log"
 
+	"github.com/gududege/tool-center/internal/adapter/wails"
 	"github.com/gududege/tool-center/internal/bootstrap"
 	"github.com/gududege/tool-center/internal/domain/settings"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -23,6 +24,11 @@ var pluginSchema []byte
 const mainWindowName = "main"
 
 func main() {
+	// About page metadata (version/repository URL, read from the embedded build/config.yml).
+	// The version is also the single source for the log appVersion field and GetSystemInfo.
+	appInfo := NewAppInfoService()
+	wails.AppVersion = appInfo.Version()
+
 	// Initialize dependencies
 	appContainer, err := bootstrap.Initialize(pluginSchema)
 	if err != nil {
@@ -43,11 +49,13 @@ func main() {
 			application.NewService(appContainer.RegistryApi),
 			application.NewService(appContainer.TaskApi),
 			application.NewService(appContainer.SettingsApi),
+			application.NewService(appContainer.RuntimeApi),
+			application.NewService(appContainer.DataApi),
 			application.NewService(appContainer.SystemApi),
 			// System font list (font dropdown on the settings page)
 			application.NewService(appContainer.FontApi),
 			// About page metadata (version/repository URL, read from the embedded build/config.yml)
-			application.NewService(NewAppInfoService()),
+			application.NewService(appInfo),
 		},
 		// Single-instance lock: when launched again, focus the existing window instead of starting a new process
 		SingleInstance: &application.SingleInstanceOptions{
@@ -62,6 +70,9 @@ func main() {
 		OnShutdown: func() {
 			// Stop the event bridge; persist the final window size before exiting
 			appContainer.EventBridge.Stop()
+			if appContainer.Logs != nil {
+				appContainer.Logs.Close()
+			}
 			if win, ok := wailsApp.Window.GetByName(mainWindowName); ok {
 				appContainer.SaveWindowSizeNow(win)
 			}

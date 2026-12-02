@@ -5,6 +5,7 @@ import (
 
 	"github.com/gududege/tool-center/internal/application/settings"
 	domainSettings "github.com/gududege/tool-center/internal/domain/settings"
+	"github.com/gududege/tool-center/internal/infrastructure/logging"
 )
 
 // SettingsApi provides settings-related APIs
@@ -15,6 +16,11 @@ type SettingsApi struct {
 	// run for minutes and captured the configured directories when they started, so a directory
 	// change is refused while one of them is active.
 	registryBusy func() bool
+	// logPolicy receives the stored log policy after a save, so level/retention changes apply
+	// without a restart.
+	logPolicy func(domainSettings.LogSettings)
+	// audit receives user-action records for application.log.
+	audit func(logging.AppRecord)
 }
 
 // NewSettingsApi creates the settings API. runningTasks reports how many tasks are still active;
@@ -32,6 +38,16 @@ func NewSettingsApi(service *settings.Service, runningTasks func() (int, error),
 	return &SettingsApi{service: service, runningTasks: runningTasks, registryBusy: registryBusy}
 }
 
+// SetLogPolicyListener installs the sink that applies log policy changes immediately.
+func (a *SettingsApi) SetLogPolicyListener(fn func(domainSettings.LogSettings)) {
+	a.logPolicy = fn
+}
+
+// SetAuditLogger installs the application.log sink for user actions.
+func (a *SettingsApi) SetAuditLogger(fn func(logging.AppRecord)) {
+	a.audit = fn
+}
+
 // GetSettings returns the settings
 func (a *SettingsApi) GetSettings() (*SettingsDto, error) {
 	s, err := a.service.GetSettings()
@@ -41,28 +57,36 @@ func (a *SettingsApi) GetSettings() (*SettingsDto, error) {
 	openTabs := make([]OpenTabDto, len(s.OpenTabs))
 	for i, tab := range s.OpenTabs {
 		openTabs[i] = OpenTabDto{
-			ID:       tab.ID,
-			PluginID: tab.PluginID,
-			Name:     tab.Name,
-			FormData: tab.FormData,
+			ID:          tab.ID,
+			PluginID:    tab.PluginID,
+			Name:        tab.Name,
+			FormData:    tab.FormData,
+			Interactive: tab.Interactive,
+			Preview:     tab.Preview,
 		}
 	}
 	return &SettingsDto{
-		Theme:             s.Theme,
-		AccentColor:       s.AccentColor,
-		FontFamily:        s.FontFamily,
-		MonoFontFamily:    s.MonoFontFamily,
-		FontSize:          s.FontSize,
-		FontWeight:        s.FontWeight,
-		PluginDirectory:   s.PluginDirectory,
-		RegistryDirectory: s.RegistryDirectory,
-		Language:          s.Language,
-		SidebarCollapsed:  s.SidebarCollapsed,
-		SidebarSize:       s.SidebarSize,
-		BottomPanelSize:   s.BottomPanelSize,
-		BottomTab:         s.BottomTab,
-		RunnerPaths:       s.RunnerPaths,
-		RunnerOptions:     s.RunnerOptions,
+		Theme:          s.Theme,
+		AccentColor:    s.AccentColor,
+		FontFamily:     s.FontFamily,
+		MonoFontFamily: s.MonoFontFamily,
+		FontSize:       s.FontSize,
+		FontWeight:     s.FontWeight,
+		DataDirectory:  s.DataDirectory,
+		Log: &LogSettingsDto{
+			Level:                s.Log.Level,
+			RetentionDays:        s.Log.RetentionDays,
+			CompressThresholdMiB: s.Log.CompressThresholdMiB,
+			MaxInlineMiB:         s.Log.MaxInlineMiB,
+		},
+		MaxOutputLines:   s.MaxOutputLines,
+		Language:         s.Language,
+		SidebarCollapsed: s.SidebarCollapsed,
+		SidebarSize:      s.SidebarSize,
+		BottomPanelSize:  s.BottomPanelSize,
+		BottomTab:        s.BottomTab,
+		RunnerPaths:      s.RunnerPaths,
+		RunnerOptions:    s.RunnerOptions,
 		Proxy: &ProxySettingsDto{
 			Mode:     s.Proxy.Mode,
 			Protocol: s.Proxy.Protocol,
@@ -93,30 +117,27 @@ func (a *SettingsApi) GetSettings() (*SettingsDto, error) {
 // SaveOpenTabs/UpdateWindowSize write be silently reverted.
 func (a *SettingsApi) SaveSettings(dto SettingsDto) error {
 	return a.service.UpdateSettings(func(s *domainSettings.Settings) error {
-		pluginDirectory := dto.PluginDirectory
-		if pluginDirectory == "" {
-			pluginDirectory = s.PluginDirectory
-		}
-		registryDirectory := dto.RegistryDirectory
-		if registryDirectory == "" {
-			registryDirectory = s.RegistryDirectory
+		before := *s
+		dataDirectory := dto.DataDirectory
+		if dataDirectory == "" {
+			dataDirectory = s.DataDirectory
 		}
 
 		// A running process was started from the old directory, and the plugin scan is about to be
 		// pointed elsewhere. Refuse the change until every task has finished (the frontend shows the
 		// same rule as a dialog; this is the authoritative check).
-		if pluginDirectory != s.PluginDirectory || registryDirectory != s.RegistryDirectory {
+		if dataDirectory != s.DataDirectory {
 			// An install or registry pull can run for minutes and already captured its destination
 			// path, so switching a directory underneath it would write to the abandoned location.
 			if a.registryBusy() {
-				return fmt.Errorf("cannot change the plugin or registry directory while a plugin install or registry update is in progress; wait for it to finish before saving the directory settings")
+				return fmt.Errorf("cannot change the data directory while a plugin install or registry update is in progress; wait for it to finish before saving the directory settings")
 			}
 			count, err := a.runningTasks()
 			if err != nil {
 				return fmt.Errorf("cannot verify running tasks: %w", err)
 			}
 			if count > 0 {
-				return fmt.Errorf("cannot change the plugin or registry directory while %d task(s) are still running; wait for them to finish before saving the directory settings", count)
+				return fmt.Errorf("cannot change the data directory while %d task(s) are still running; wait for them to finish before saving the directory settings", count)
 			}
 		}
 
@@ -178,12 +199,45 @@ func (a *SettingsApi) SaveSettings(dto SettingsDto) error {
 			s.RegistryProxy = proxy.Normalized()
 		}
 
-		s.PluginDirectory = pluginDirectory
-		s.RegistryDirectory = registryDirectory
+		s.DataDirectory = dataDirectory
+		if dto.Log != nil {
+			logSettings := domainSettings.LogSettings{
+				Level:                dto.Log.Level,
+				RetentionDays:        dto.Log.RetentionDays,
+				CompressThresholdMiB: dto.Log.CompressThresholdMiB,
+				MaxInlineMiB:         dto.Log.MaxInlineMiB,
+			}
+			if err := logSettings.Validate(); err != nil {
+				return fmt.Errorf("invalid log settings: %w", err)
+			}
+			s.Log = logSettings.Normalized()
+		}
+		if dto.MaxOutputLines != 0 {
+			if dto.MaxOutputLines < domainSettings.MinMaxOutputLines || dto.MaxOutputLines > domainSettings.MaxMaxOutputLines {
+				return fmt.Errorf("max output lines must be between %d and %d", domainSettings.MinMaxOutputLines, domainSettings.MaxMaxOutputLines)
+			}
+			s.MaxOutputLines = dto.MaxOutputLines
+		}
 		s.SidebarCollapsed = dto.SidebarCollapsed
 		s.SidebarSize = dto.SidebarSize
 		s.BottomPanelSize = dto.BottomPanelSize
 		s.BottomTab = dto.BottomTab
+
+		if a.logPolicy != nil {
+			a.logPolicy(s.Log)
+		}
+		if a.audit != nil {
+			changed := diffSettings(&before, s)
+			if len(changed) > 0 {
+				a.audit(logging.AppRecord{
+					Level:   logging.LevelInfo,
+					Event:   logging.EventSettingsSave,
+					Msg:     "settings saved",
+					DataDir: s.DataDirectory,
+					Changed: changed,
+				})
+			}
+		}
 
 		return nil
 	})
@@ -195,10 +249,12 @@ func (a *SettingsApi) SaveOpenTabs(tabs []OpenTabDto, activeTabID string) error 
 	openTabs := make([]domainSettings.OpenTab, len(tabs))
 	for i, tab := range tabs {
 		openTabs[i] = domainSettings.OpenTab{
-			ID:       tab.ID,
-			PluginID: tab.PluginID,
-			Name:     tab.Name,
-			FormData: tab.FormData,
+			ID:          tab.ID,
+			PluginID:    tab.PluginID,
+			Name:        tab.Name,
+			FormData:    tab.FormData,
+			Interactive: tab.Interactive,
+			Preview:     tab.Preview,
 		}
 	}
 	if err := a.service.UpdateOpenTabs(openTabs, activeTabID); err != nil {

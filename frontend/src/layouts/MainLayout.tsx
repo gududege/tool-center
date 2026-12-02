@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
-import { PanelLeft, Settings, Table, Code } from 'lucide-react'
+import { PanelLeft, Settings } from 'lucide-react'
 import { ThemeToggle } from '../components/ui/ThemeToggle'
 import { LanguageSwitcher } from '../components/ui/LanguageSwitcher'
 import { Button } from '../components/ui/button'
@@ -19,8 +19,6 @@ interface MainLayoutProps {
   sidebarSize: number
   bottomPanelSize: number
   onToggleSidebar: () => void
-  bottomTab: 'tasks' | 'output'
-  onBottomTabChange: (tab: 'tasks' | 'output') => void
   bottomContent: React.ReactNode
   onSidebarResize?: (size: { asPercentage: number; inPixels: number }) => void
   onBottomResize?: (size: { asPercentage: number; inPixels: number }) => void
@@ -33,8 +31,6 @@ function MainLayoutBase({
   sidebarSize,
   bottomPanelSize,
   onToggleSidebar,
-  bottomTab,
-  onBottomTabChange,
   bottomContent,
   onSidebarResize,
   onBottomResize,
@@ -62,13 +58,14 @@ function MainLayoutBase({
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
-            size="xs"
+            size="sm"
             className="text-muted-foreground"
             onClick={onToggleSidebar}
             title={t('sidebar.title')}
             aria-label={t('sidebar.title')}
           >
             <PanelLeft
+              aria-hidden
               className="transition-transform"
               style={{ transform: sidebarCollapsed ? 'scaleX(-1)' : 'none' }}
             />
@@ -79,13 +76,13 @@ function MainLayoutBase({
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
-            size="xs"
+            size="sm"
             className="text-muted-foreground"
             onClick={() => setSettingsOpen(true)}
             title={t('settings.open')}
             aria-label={t('settings.open')}
           >
-            <Settings />
+            <Settings aria-hidden />
             <span className="hidden sm:inline">{t('settings.open')}</span>
           </Button>
           <LanguageSwitcher />
@@ -142,29 +139,21 @@ function MainLayoutBase({
               <div className="h-0.5 w-full rounded-full bg-primary/30 transition-all group-hover:h-[3px] group-hover:bg-primary group-data-[separator=active]:h-[3px] group-data-[separator=active]:bg-primary" />
             </Separator>
 
-            {/* Bottom panel: Tasks | Output (tabbed) */}
+            {/* Bottom panel: task list only; the tab strip stays so future tabs have a home. */}
             <Panel
               defaultSize={bottomPanelSize}
               minSize={5}
               onResize={onBottomResize}
             >
-              <Tabs
-                value={bottomTab}
-                onValueChange={(v) => onBottomTabChange(v as 'tasks' | 'output')}
-                className="flex h-full flex-col gap-0 overflow-hidden"
-              >
-                {/* Tab bar */}
-                <TabsList variant="line" className="h-9 w-full shrink-0 justify-start rounded-none border-b border-border px-2">
-                  <TabsTrigger value="tasks" title={t('button.tasks_tab')} className="flex-none px-3 text-xs">
-                    <Table className="h-3.5 w-3.5" />
-                    {t('panel.tasks')}
-                  </TabsTrigger>
-                  <TabsTrigger value="output" title={t('button.output_tab')} className="flex-none px-3 text-xs">
-                    <Code className="h-3.5 w-3.5" />
-                    {t('panel.output')}
-                  </TabsTrigger>
-                </TabsList>
-                {/* Tab content (rendered by the parent; only tab state is controlled here) */}
+              <Tabs value="tasks" className="flex h-full flex-col gap-0 overflow-hidden">
+                {/* Same underline tab bar as the settings dialog */}
+                <div className="border-b border-border px-5">
+                  <TabsList variant="line" className="h-9 w-full justify-start rounded-none border-0 p-0">
+                    <TabsTrigger value="tasks" title={t('button.tasks_tab')} className="flex-none px-3 text-xs">
+                      {t('panel.tasks')}
+                    </TabsTrigger>
+                  </TabsList>
+                </div>
                 <div className="flex-1 overflow-hidden">
                   {bottomContent}
                 </div>

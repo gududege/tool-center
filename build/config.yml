@@ -13,7 +13,7 @@ info:
   description: "A tool center for CLI tools"
   copyright: "Copyright © 2026 gududege"
   comments: "A tool center for CLI tools"
-  version: "0.0.5"
+  version: "0.0.6"
   # Repository URL (shown on the About page; read by appinfo_service.go via //go:embed)
   githubRepo: "https://github.com/gududege/tool-center"
   # macOS uses build/darwin/icons.icns (generated from appicon.png). This project

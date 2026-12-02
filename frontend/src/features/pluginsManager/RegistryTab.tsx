@@ -12,6 +12,7 @@ import {
   AlertDialogTrigger,
 } from '../../components/ui/alert-dialog'
 import { Button } from '../../components/ui/button'
+import { Plus } from 'lucide-react'
 import { Input } from '../../components/ui/input'
 import { useT } from '../../contexts/TranslationContext'
 import { registryApi } from '../../services/registryApi'
@@ -111,6 +112,7 @@ export function RegistryTab({ refreshKey, onChanged }: RegistryTabProps) {
             }}
           />
           <Button size="sm" disabled={busy !== null} onClick={() => void add(name, address)}>
+            <Plus aria-hidden />
             {t('plugins_manager.add', 'Add')}
           </Button>
         </div>
@@ -152,7 +154,7 @@ export function RegistryTab({ refreshKey, onChanged }: RegistryTabProps) {
             <div className="flex flex-none items-center gap-1">
               <Button
                 size="sm"
-                variant="outline"
+                variant="soft"
                 disabled={busy !== null}
                 onClick={() => void add(registry.name, registry.address)}
               >
@@ -160,7 +162,7 @@ export function RegistryTab({ refreshKey, onChanged }: RegistryTabProps) {
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button size="sm" variant="ghost" disabled={busy !== null}>
+                  <Button size="sm" variant="ghost" danger disabled={busy !== null}>
                     {t('plugins_manager.remove_registry', 'Remove')}
                   </Button>
                 </AlertDialogTrigger>
@@ -178,10 +180,7 @@ export function RegistryTab({ refreshKey, onChanged }: RegistryTabProps) {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>{t('plugins_manager.cancel', 'Cancel')}</AlertDialogCancel>
-                    <AlertDialogAction
-                      variant="destructive"
-                      onClick={() => void remove(registry.name)}
-                    >
+                    <AlertDialogAction onClick={() => void remove(registry.name)}>
                       {t('plugins_manager.remove_registry', 'Remove')}
                     </AlertDialogAction>
                   </AlertDialogFooter>

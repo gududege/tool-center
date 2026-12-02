@@ -1,18 +1,32 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
+import { Bookmark, Eye, EyeOff, FileInput, FileOutput, Play, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { getDefaultFormState } from '@rjsf/utils'
 import validator from '../../lib/rjsfValidator'
 import { useT } from '../../contexts/TranslationContext'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Switch } from '@/components/ui/switch'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import type { PluginDto, Tab, OutputEventDto, PluginHistoryEntryDto } from '../../types'
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover'
+import type { PluginDto, Tab, OutputEventDto, PresetDto, TerminalSupportDto } from '../../types'
 import { usePluginStore } from '../../stores/pluginStore'
 import { useTabStore } from '../../stores/tabStore'
 import { useOutputStore } from '../../stores/outputStore'
@@ -26,6 +40,14 @@ import { FolderPickerWidget } from '../../components/widgets/FolderPickerWidget'
 import { FilePickerWidget } from '../../components/widgets/FilePickerWidget'
 import { SaveFilePickerWidget } from '../../components/widgets/SaveFilePickerWidget'
 import { buildCommand } from '../../lib/buildCommand'
+import {
+  logFormData,
+  prepareImportedFormData,
+  prepareLoadedFormData,
+  sanitizedFormData,
+  sensitiveFieldPaths,
+} from '../../lib/logPayloads'
+import { runtimeApi } from '../../services/runtimeApi'
 import { localizeSchema, localizeUiSchema } from '../../lib/pluginLocalization'
 import { formDataIssues } from '../../lib/formDataCompatibility'
 import { fillTemplate } from '../../lib/i18n'
@@ -39,6 +61,8 @@ const customWidgets = {
 const EMPTY_FORM_DATA: Record<string, unknown> = {}
 
 const IMPORT_FILTERS = [{ displayName: 'JSON', patterns: ['*.json'] }]
+
+const PRESET_NAME_MAX_LENGTH = 64
 
 /** Default export file name: the tab name with characters that are illegal in file names replaced. */
 function exportFileName(tabName: string): string {
@@ -60,7 +84,11 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   const { fetchPlugin } = usePluginStore()
   const setTabData = useTabStore((s) => s.setTabData)
   const setTabTaskId = useTabStore((s) => s.setTabTaskId)
+  const setTabInteractive = useTabStore((s) => s.setTabInteractive)
+  const setTabPreview = useTabStore((s) => s.setTabPreview)
   const formData = useTabStore((s) => s.tabs.find((item) => item.id === tab.id)?.formData) ?? EMPTY_FORM_DATA
+  const interactive = useTabStore((s) => s.tabs.find((item) => item.id === tab.id)?.interactive ?? true)
+  const previewEnabled = useTabStore((s) => s.tabs.find((item) => item.id === tab.id)?.preview ?? true)
   const { appendOutput } = useOutputStore()
   const settings = useSettingsStore((s) => s.settings)
 
@@ -68,13 +96,34 @@ export function DynamicForm({ tab }: DynamicFormProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
-  const [previewEnabled, setPreviewEnabled] = useState(false)
-  const [history, setHistory] = useState<PluginHistoryEntryDto[]>([])
+  const [terminalSupport, setTerminalSupport] = useState<TerminalSupportDto | null>(null)
+
+  // Presets are stored per plugin in its directory and shared by every tab of that plugin.
+  const [presets, setPresets] = useState<PresetDto[]>([])
+  const [presetOpen, setPresetOpen] = useState(false)
+  const [presetName, setPresetName] = useState('')
+  const [presetBusy, setPresetBusy] = useState(false)
+  const [pendingOverwrite, setPendingOverwrite] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null)
 
   // RJSF Form instance ref — used to programmatically trigger validation when Run is clicked.
   // Because the form is rendered inside a Shadow DOM, the outer Run button cannot rely on RJSF's
   // default SubmitButton to trigger validation, so we hold the instance and call validateForm() manually.
   const formRef = useRef<any>(null)
+
+  // Terminal availability is a build/platform property; query it once per form.
+  useEffect(() => {
+    let cancelled = false
+    runtimeApi.getTerminalSupport().then(
+      (support) => {
+        if (!cancelled) setTerminalSupport(support)
+      },
+      () => {
+        if (!cancelled) setTerminalSupport({ available: false })
+      },
+    )
+    return () => { cancelled = true }
+  }, [])
 
   // Track which tab already had its schema defaults applied so we only fill defaults once per tab
   // instance. After this, skipDefaults prevents RJSF from re-injecting defaults when the user clears a field.
@@ -142,57 +191,52 @@ export function DynamicForm({ tab }: DynamicFormProps) {
         for (const line of lines) {
           appendOutput(tab.taskId!, line)
         }
+      }).catch(() => {
+        // A task whose output is not on disk yet (still running) has nothing to restore.
       })
     }
     return () => { cancelled = true }
   }, [tab.taskId])
-
-  // ── Load plugin history ──
-  useEffect(() => {
-    if (!plugin) return
-    let cancelled = false
-    pluginApi.getHistory(plugin.metadata.id).then(
-      (entries) => {
-        if (!cancelled) setHistory(entries)
-      },
-      () => {
-        // A corrupt/unreadable history.json must not become an unhandled rejection.
-        if (!cancelled) setHistory([])
-      },
-    )
-    return () => { cancelled = true }
-  }, [plugin])
 
   // ── Run plugin ──
   const handleRun = useCallback(async () => {
     if (!plugin) return
     // Validate the form programmatically before submitting. When validateForm() returns false,
     // RJSF writes errors into internal state and renders them via showErrorList (focusOnFirstError focuses the first invalid field).
-    // If validation fails, no history is saved and no backend run is started.
+    // If validation fails, no parameter snapshot is stored and no backend run is started.
     if (formRef.current && typeof formRef.current.validateForm === 'function') {
       const ok = formRef.current.validateForm()
       if (!ok) return
     }
 
-    // After validation passes, save the current parameters to history.json in the plugin directory
-    // (rolling, max 20 entries). The tab name is recorded with the entry.
-    try {
-      await pluginApi.saveHistory(plugin.metadata.id, tab.name, resolvedFormData)
-      // Refresh the local history list after a successful save
-      const updated = await pluginApi.getHistory(plugin.metadata.id)
-      setHistory(updated)
-    } catch (err: any) {
-      // A failed history save does not block the run; a toast notification is enough.
-      toast.error(t('toast.history_save_failed'))
+    // The backend refuses interactive runs it cannot host (missing relay/terminal); check here so
+    // the user gets an immediate explanation instead of a failed task.
+    if (interactive && terminalSupport && !terminalSupport.available) {
+      toast.error(t('form.terminal_unavailable'), { description: terminalSupport.reason })
+      return
     }
 
+    // After validation passes the backend stores the sanitized snapshot on the task itself, so
+    // rerun can restore it later without a separate history file.
     setRunning(true)
     try {
-      const resp = await taskApi.runPlugin({
-        pluginId: plugin.metadata.id,
-        formData: resolvedFormData,
+      const schema = plugin.form?.schema
+      const cmd = buildCommand(
+        plugin,
+        logFormData(resolvedFormData, schema),
+        runnerPaths,
+        runnerOptions,
+      )
+      const params = sanitizedFormData(resolvedFormData, schema)
+      const sensitiveFields = sensitiveFieldPaths(resolvedFormData, schema)
+      const taskId = await taskApi.runPluginRaw(plugin.metadata.id, resolvedFormData, {
+        cmd,
+        tabName: tab.name,
+        params,
+        sensitiveFields,
+        interactive,
       })
-      setTabTaskId(tab.id, resp.taskId)
+      setTabTaskId(tab.id, taskId)
       toast.success(t('toast.run_started'))
     } catch (err: any) {
       // Run failed: the form stays usable; the error is shown via toast instead of replacing the whole page.
@@ -200,17 +244,28 @@ export function DynamicForm({ tab }: DynamicFormProps) {
     } finally {
       setRunning(false)
     }
-  }, [plugin, resolvedFormData, tab.id, tab.name, setTabTaskId, t])
+  }, [
+    plugin,
+    resolvedFormData,
+    runnerPaths,
+    runnerOptions,
+    tab.id,
+    tab.name,
+    interactive,
+    terminalSupport,
+    setTabTaskId,
+    t,
+  ])
 
   const handleReset = useCallback(() => {
+    // Reset only clears the parameters; the preview switch is a per-tab preference that stays.
     setTabData(tab.id, {})
-    setPreviewEnabled(false)
   }, [setTabData, tab.id])
 
   // ── Command preview toggle ──
   const handleTogglePreview = useCallback(() => {
-    setPreviewEnabled((prev) => !prev)
-  }, [])
+    setTabPreview(tab.id, !previewEnabled)
+  }, [previewEnabled, setTabPreview, tab.id])
 
   // ── Import / Export ──
   // Both use the native dialogs and a small backend file API: a browser download has no UI inside
@@ -225,12 +280,15 @@ export function DynamicForm({ tab }: DynamicFormProps) {
       })
       if (!path) return
       const finalPath = path.toLowerCase().endsWith('.json') ? path : `${path}.json`
-      await systemApi.writeTextFile(finalPath, JSON.stringify(resolvedFormData, null, 2))
+      // Password values are blank in the exported file; binary fields are omitted entirely.
+      const payload = sanitizedFormData(resolvedFormData, plugin.form?.schema)
+      await systemApi.writeTextFile(finalPath, JSON.stringify(payload, null, 2))
+      void runtimeApi.logFormEvent('export', plugin.metadata.id, tab.name).catch(() => {})
       toast.success(fillTemplate(t('toast.export_success'), { path: finalPath }))
     } catch (err: any) {
       toast.error(t('toast.export_failed'), { description: err?.message ?? String(err) })
     }
-  }, [plugin, resolvedFormData, t])
+  }, [plugin, resolvedFormData, tab.name, t])
 
   const handleImport = useCallback(async () => {
     if (!plugin) return
@@ -259,18 +317,91 @@ export function DynamicForm({ tab }: DynamicFormProps) {
         return
       }
 
-      // Import replaces the whole parameter set instead of merging into the current values.
-      setTabData(tab.id, data as Record<string, unknown>)
+      // Import replaces the parameter set. Binary fields are dropped; an empty password keeps the
+      // value already in the form instead of clearing it.
+      const prepared = prepareImportedFormData(
+        data as Record<string, unknown>,
+        plugin.form?.schema,
+        resolvedFormData,
+      )
+      setTabData(tab.id, prepared)
+      void runtimeApi.logFormEvent('import', plugin.metadata.id, tab.name).catch(() => {})
       toast.success(fillTemplate(t('toast.import_success'), { name: baseName(path) }))
     } catch (err: any) {
       toast.error(t('toast.import_failed'), { description: err?.message ?? String(err) })
     }
-  }, [plugin, setTabData, tab.id, t])
+  }, [plugin, resolvedFormData, setTabData, tab.id, tab.name, t])
 
-  const handleHistoryLoad = useCallback((entry: PluginHistoryEntryDto) => {
-    setTabData(tab.id, entry.formData)
-    toast.success(fillTemplate(t('toast.history_loaded'), { label: entry.label }))
-  }, [setTabData, tab.id, t])
+  // ── Presets ──
+  const refreshPresets = useCallback(async () => {
+    if (!plugin) return
+    try {
+      setPresets(await pluginApi.listPresets(plugin.metadata.id))
+    } catch (err: any) {
+      toast.error(t('toast.preset_list_failed'), { description: err?.message ?? String(err) })
+    }
+  }, [plugin, t])
+
+  const savePreset = useCallback(async (name: string, overwrite: boolean) => {
+    if (!plugin) return
+    setPresetBusy(true)
+    try {
+      // Same masking as export: passwords blank, binary fields omitted.
+      const payload = sanitizedFormData(resolvedFormData, plugin.form?.schema)
+      await pluginApi.savePreset(plugin.metadata.id, name, payload, overwrite)
+      await refreshPresets()
+      setPresetName('')
+      toast.success(fillTemplate(t('toast.preset_saved'), { name }))
+    } catch (err: any) {
+      toast.error(t('toast.preset_save_failed'), { description: err?.message ?? String(err) })
+    } finally {
+      setPresetBusy(false)
+    }
+  }, [plugin, resolvedFormData, refreshPresets, t])
+
+  const handlePresetSave = useCallback(() => {
+    const name = presetName.trim()
+    if (!name) {
+      toast.error(t('toast.preset_name_required'))
+      return
+    }
+    if ([...name].length > PRESET_NAME_MAX_LENGTH) {
+      toast.error(t('toast.preset_name_too_long'))
+      return
+    }
+    // Aliases are unique per plugin, case-insensitively.
+    const exists = presets.some((preset) => preset.name.trim().toLowerCase() === name.toLowerCase())
+    if (exists) {
+      setPendingOverwrite(name)
+      return
+    }
+    void savePreset(name, false)
+  }, [presetName, presets, savePreset, t])
+
+  const handlePresetLoad = useCallback((preset: PresetDto) => {
+    // A preset replaces the whole parameter set: keys it does not contain fall back to the schema
+    // defaults instead of keeping values from the current form (password fields stay as they are
+    // because the stored value is blank).
+    const defaults = (getDefaultFormState(validator, localizedSchema, {}, localizedSchema) ??
+      {}) as Record<string, unknown>
+    const stored = prepareLoadedFormData(preset.formData, plugin?.form?.schema, resolvedFormData)
+    setTabData(tab.id, { ...defaults, ...stored })
+    setPresetOpen(false)
+    toast.success(fillTemplate(t('toast.preset_loaded'), { name: preset.name }))
+  }, [localizedSchema, plugin, resolvedFormData, setTabData, tab.id, t])
+
+  const handlePresetDelete = useCallback(async () => {
+    if (!plugin || !pendingDelete) return
+    try {
+      await pluginApi.deletePreset(plugin.metadata.id, pendingDelete)
+      await refreshPresets()
+      toast.success(fillTemplate(t('toast.preset_deleted'), { name: pendingDelete }))
+    } catch (err: any) {
+      toast.error(t('toast.preset_delete_failed'), { description: err?.message ?? String(err) })
+    } finally {
+      setPendingDelete(null)
+    }
+  }, [plugin, pendingDelete, refreshPresets, t])
 
   if (loading) {
     return (
@@ -342,52 +473,178 @@ export function DynamicForm({ tab }: DynamicFormProps) {
 
       {/* Action buttons */}
       <div className="flex items-center gap-2 border-t border-border px-5 py-3.5">
-        <Button onClick={handleRun} disabled={running} className="min-w-24">
+        <label
+          className="flex items-center gap-1.5 text-xs text-muted-foreground"
+          title={
+            interactive
+              ? terminalSupport && !terminalSupport.available
+                ? terminalSupport.reason || t('form.terminal_unavailable')
+                : t('form.interactive_hint')
+              : t('form.silent_hint')
+          }
+        >
+          <Switch
+            checked={interactive}
+            onCheckedChange={(value) => setTabInteractive(tab.id, value)}
+            disabled={running}
+            aria-label={t('form.interactive')}
+          />
+          {t('form.interactive')}
+        </label>
+        <Button
+          onClick={handleRun}
+          disabled={running || (interactive && terminalSupport !== null && !terminalSupport.available)}
+          className="min-w-24"
+        >
+          <Play aria-hidden />
           {t('form.run')}
         </Button>
-        <Button variant="secondary" onClick={handleReset}>
+        <Button variant="ghost" onClick={handleReset}>
+          <RotateCcw aria-hidden />
           {t('form.reset')}
         </Button>
         <Button
-          variant={previewEnabled ? 'secondary' : 'ghost'}
+          variant={previewEnabled ? 'soft' : 'ghost'}
           onClick={handleTogglePreview}
           title={previewEnabled ? t('form.preview_on') : t('form.preview')}
         >
+          {previewEnabled ? <Eye aria-hidden /> : <EyeOff aria-hidden />}
           {previewEnabled ? t('form.preview_on') : t('form.preview')}
         </Button>
         <div className="mx-1 h-5 w-px bg-border" />
-        <Button variant="outline" onClick={handleImport} title={t('form.import')}>
+        <Button variant="soft" onClick={handleImport} title={t('form.import')}>
+          <FileInput aria-hidden />
           {t('form.import')}
         </Button>
-        <Button variant="outline" onClick={handleExport} title={t('form.export')}>
+        <Button variant="soft" onClick={handleExport} title={t('form.export')}>
+          <FileOutput aria-hidden />
           {t('form.export')}
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" title={t('form.history')}>
-              {t('form.history')}
+        <Popover
+          open={presetOpen}
+          onOpenChange={(open) => {
+            setPresetOpen(open)
+            if (open) void refreshPresets()
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button variant="soft" title={t('form.preset')}>
+              <Bookmark aria-hidden />
+              {t('form.preset')}
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" className="w-56">
-            {history.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-muted-foreground">
-                {t('form.no_history')}
+          </PopoverTrigger>
+          <PopoverContent side="top" align="end" className="w-72">
+            <PopoverHeader>
+              <PopoverTitle className="text-xs">{t('form.preset_save_title')}</PopoverTitle>
+            </PopoverHeader>
+            <div className="flex items-center gap-2">
+              <Input
+                className="h-8 flex-1 text-xs"
+                value={presetName}
+                maxLength={PRESET_NAME_MAX_LENGTH}
+                placeholder={t('form.preset_name_placeholder')}
+                onChange={(event) => setPresetName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    handlePresetSave()
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                onClick={handlePresetSave}
+                disabled={presetBusy || presetName.trim() === ''}
+              >
+                <Save aria-hidden />
+                {t('common.save')}
+              </Button>
+            </div>
+            <div className="my-1 h-px bg-border" />
+            {presets.length === 0 ? (
+              <div className="px-1 py-2 text-xs text-muted-foreground">
+                {t('form.no_presets')}
               </div>
             ) : (
-              history.map((entry, index) => (
-                <DropdownMenuItem
-                  key={`${entry.timestamp}-${index}`}
-                  onClick={() => handleHistoryLoad(entry)}
-                  title={entry.label}
-                  className="text-xs"
-                >
-                  <span className="truncate">{entry.label}</span>
-                </DropdownMenuItem>
-              ))
+              <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
+                {presets.map((preset) => (
+                  <div
+                    key={preset.name}
+                    className="flex items-center gap-1 rounded-sm px-1.5 py-1"
+                  >
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="min-w-0 flex-1 justify-start truncate px-1.5"
+                      title={preset.name}
+                      onClick={() => handlePresetLoad(preset)}
+                    >
+                      {preset.name}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-muted-foreground"
+                      danger
+                      title={t('button.delete')}
+                      aria-label={t('button.delete')}
+                      onClick={() => setPendingDelete(preset.name)}
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </div>
+                ))}
+              </div>
             )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </PopoverContent>
+        </Popover>
       </div>
+
+      <AlertDialog
+        open={pendingOverwrite !== null}
+        onOpenChange={(open) => { if (!open) setPendingOverwrite(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('form.preset_overwrite_title')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {fillTemplate(t('form.preset_overwrite_desc'), { name: pendingOverwrite ?? '' })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const name = pendingOverwrite
+                setPendingOverwrite(null)
+                if (name) void savePreset(name, true)
+              }}
+            >
+              {t('form.preset_overwrite')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('form.preset_delete_title')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {fillTemplate(t('form.preset_delete_desc'), { name: pendingDelete ?? '' })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void handlePresetDelete()}>
+              {t('button.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

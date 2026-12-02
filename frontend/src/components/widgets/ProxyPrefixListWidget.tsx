@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Activity, ArrowDown, ArrowUp, GripVertical, Plus, RotateCcw, X, Zap } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUp, GripVertical, Plus, RotateCcw, Trash2, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import type { FieldProps } from '@rjsf/utils'
 import { useT } from '../../contexts/TranslationContext'
@@ -62,18 +62,6 @@ const rowStyle: CSSProperties = {
   border: '1px solid var(--border)',
   borderRadius: 8,
   background: 'var(--background)',
-}
-
-const iconButtonStyle: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: 3,
-  border: 'none',
-  borderRadius: 6,
-  background: 'transparent',
-  color: 'var(--muted-foreground)',
-  cursor: 'pointer',
 }
 
 const inputStyle: CSSProperties = {
@@ -335,45 +323,46 @@ export function ProxyPrefixListWidget({
             {onProbe && (
               <button
                 type="button"
-                style={iconButtonStyle}
+                className="app-icon-btn"
                 disabled={locked || testing || item.trim() === ''}
                 onClick={() => void runProbe([item])}
                 aria-label={t('proxy.prefix.test', 'Test')}
                 title={t('proxy.prefix.test', 'Test')}
               >
-                <Activity size={14} />
+                <Activity size={16} aria-hidden />
               </button>
             )}
 
             <button
               type="button"
-              style={iconButtonStyle}
+              className="app-icon-btn"
               disabled={locked || index === 0}
               onClick={() => moveTo(index, index - 1)}
               aria-label={t('proxy.prefix.move_up', 'Move up')}
               title={t('proxy.prefix.move_up', 'Move up')}
             >
-              <ArrowUp size={14} />
+              <ArrowUp size={16} aria-hidden />
             </button>
             <button
               type="button"
-              style={iconButtonStyle}
+              className="app-icon-btn"
               disabled={locked || index === items.length - 1}
               onClick={() => moveTo(index, index + 1)}
               aria-label={t('proxy.prefix.move_down', 'Move down')}
               title={t('proxy.prefix.move_down', 'Move down')}
             >
-              <ArrowDown size={14} />
+              <ArrowDown size={16} aria-hidden />
             </button>
             <button
               type="button"
-              style={iconButtonStyle}
+              className="app-icon-btn"
+              data-danger="true"
               disabled={locked}
               onClick={() => removeAt(index)}
               aria-label={t('proxy.prefix.remove', 'Remove')}
               title={t('proxy.prefix.remove', 'Remove')}
             >
-              <X size={14} />
+              <Trash2 size={16} aria-hidden />
             </button>
           </div>
         )
@@ -401,45 +390,37 @@ export function ProxyPrefixListWidget({
         />
         <button
           type="button"
+          className="app-icon-btn"
           disabled={locked || draft.trim() === ''}
           onClick={add}
-          style={{
-            ...iconButtonStyle,
-            color: 'var(--primary)',
-            opacity: draft.trim() === '' ? 0.5 : 1,
-          }}
+          style={{ color: 'var(--primary)' }}
           aria-label={t('proxy.prefix.add', 'Add prefix')}
           title={t('proxy.prefix.add', 'Add prefix')}
         >
-          <Plus size={16} />
+          <Plus size={16} aria-hidden />
         </button>
         {onProbe && (
           <button
             type="button"
+            className="app-ghost-btn"
             disabled={locked || testing || items.length === 0}
             onClick={() => void runProbe(items)}
-            style={{
-              ...iconButtonStyle,
-              gap: 4,
-              fontSize: 12,
-              color: 'var(--primary)',
-              opacity: testing || items.length === 0 ? 0.5 : 1,
-            }}
+            style={{ color: 'var(--primary)' }}
             aria-label={t('proxy.prefix.test_all', 'Test all')}
             title={t('proxy.prefix.test_all', 'Test all')}
           >
-            <Zap size={13} />
+            <Zap size={14} aria-hidden />
             {testing ? t('proxy.prefix.testing', 'Testing…') : t('proxy.prefix.test_all', 'Test all')}
           </button>
         )}
         <button
           type="button"
+          className="app-ghost-btn"
           disabled={locked}
           onClick={() => emit([...DEFAULT_GITHUB_PREFIXES])}
-          style={{ ...iconButtonStyle, gap: 4, fontSize: 12 }}
           title={t('proxy.prefix.restore', 'Restore defaults')}
         >
-          <RotateCcw size={13} />
+          <RotateCcw size={14} aria-hidden />
           {t('proxy.prefix.restore', 'Restore defaults')}
         </button>
       </div>

@@ -21,6 +21,31 @@ export interface CancelTaskResponse {
 }
 
 /**
+ * DataDirectoryStateDto reports what changing DataDirectory would affect.
+ */
+export interface DataDirectoryStateDto {
+    "same": boolean;
+    "oldHasData": boolean;
+    "newHasData": boolean;
+}
+
+/**
+ * DataMigrationResultDto is the outcome of moving the managed data directories.
+ */
+export interface DataMigrationResultDto {
+    "migrated": number;
+    "skipped": number;
+    "deleted": number;
+}
+
+/**
+ * DeleteAllTasksResponse reports how many finished tasks were removed.
+ */
+export interface DeleteAllTasksResponse {
+    "deleted": number;
+}
+
+/**
  * DeleteTaskResponse is the delete task response
  */
 export interface DeleteTaskResponse {
@@ -105,6 +130,16 @@ export interface InstalledPluginListDto {
 }
 
 /**
+ * LogSettingsDto is the log policy shown on Settings → Data → Log.
+ */
+export interface LogSettingsDto {
+    "level": string;
+    "retentionDays": number;
+    "compressThresholdMiB": number;
+    "maxInlineMiB": number;
+}
+
+/**
  * NavigationDto is the navigation DTO
  */
 export interface NavigationDto {
@@ -120,6 +155,16 @@ export interface OpenTabDto {
     "pluginId": string;
     "name": string;
     "formData"?: { [_ in string]?: any } | null;
+
+    /**
+     * Interactive selects the run mode of this tab; omitted/true means interactive.
+     */
+    "interactive"?: boolean | null;
+
+    /**
+     * Preview shows the command preview block; omitted/true means visible.
+     */
+    "preview"?: boolean | null;
 }
 
 /**
@@ -155,16 +200,6 @@ export interface PluginDto {
     "navigation": NavigationDto;
     "form": FormDefinitionDto;
     "execution": ExecutionDefinitionDto;
-}
-
-/**
- * PluginHistoryEntryDto is a plugin parameter history entry
- */
-export interface PluginHistoryEntryDto {
-    "timestamp": string;
-    "label": string;
-    "tabName"?: string;
-    "formData": { [_ in string]?: any } | null;
 }
 
 /**
@@ -223,6 +258,14 @@ export interface PluginSummaryDto {
 export interface PluginUpdateDto {
     "registryName": string;
     "version": string;
+}
+
+/**
+ * PresetDto is one named parameter snapshot stored in a plugin directory.
+ */
+export interface PresetDto {
+    "name": string;
+    "formData": { [_ in string]?: any } | null;
 }
 
 /**
@@ -352,6 +395,34 @@ export interface ReloadPluginsResponse {
 export interface RunPluginRequest {
     "pluginId": string;
     "formData": { [_ in string]?: any } | null;
+
+    /**
+     * Cmd is the command preview the user saw, already masked by the frontend (passwords replaced,
+     * binary fields omitted).
+     */
+    "cmd"?: string;
+
+    /**
+     * TabName is the workspace tab that triggered the run.
+     */
+    "tabName"?: string;
+
+    /**
+     * Params is the sanitized parameter snapshot stored on the task for the rerun button (binary
+     * fields removed, password fields blank).
+     */
+    "params"?: { [_ in string]?: any } | null;
+
+    /**
+     * SensitiveFields names the password/binary fields that were removed from Params, so rerun can
+     * tell the user what has to be re-entered.
+     */
+    "sensitiveFields"?: string[] | null;
+
+    /**
+     * Interactive runs the plugin in a native terminal window instead of capturing its output.
+     */
+    "interactive"?: boolean;
 }
 
 /**
@@ -359,6 +430,21 @@ export interface RunPluginRequest {
  */
 export interface RunPluginResponse {
     "taskId": string;
+}
+
+/**
+ * RuntimePathsDto is the resolved startup directory set plus the startup problem (empty when the
+ * app is healthy). The frontend shows a blocking dialog and quits when StartupError is set.
+ */
+export interface RuntimePathsDto {
+    "baseDir": string;
+    "settingsPath": string;
+    "dataDirectory": string;
+    "pluginsDirectory": string;
+    "registryDirectory": string;
+    "logDirectory": string;
+    "writable": boolean;
+    "startupError"?: string;
 }
 
 /**
@@ -371,8 +457,22 @@ export interface SettingsDto {
     "monoFontFamily"?: string;
     "fontSize"?: number;
     "fontWeight"?: number;
-    "pluginDirectory": string;
-    "registryDirectory": string;
+
+    /**
+     * DataDirectory is the root holding plugins/, registry/ and log/. An empty value means
+     * "keep the stored value".
+     */
+    "dataDirectory": string;
+
+    /**
+     * Log is nil when the caller does not own it (keep the stored value).
+     */
+    "log"?: LogSettingsDto | null;
+
+    /**
+     * MaxOutputLines caps the output panel line count. Zero means "keep the stored value".
+     */
+    "maxOutputLines"?: number;
     "language"?: string;
     "sidebarCollapsed": boolean;
     "sidebarSize": number;
@@ -420,9 +520,66 @@ export interface TaskDto {
     "id": string;
     "pluginId": string;
     "status": string;
+    "taskType": string;
     "createdAt": string;
     "startedAt"?: string;
     "endedAt"?: string;
+    "exitCode"?: number | null;
+    "hasOutput": boolean;
+
+    /**
+     * HasParams reports whether the task has a sanitized parameter snapshot the rerun button can
+     * use. Old rows written before this field existed have none.
+     */
+    "hasParams": boolean;
+    "cmd"?: string;
+}
+
+/**
+ * TaskOutputDetailDto is one run's decompressed output plus its task metadata.
+ */
+export interface TaskOutputDetailDto {
+    "runningId": string;
+    "pluginId": string;
+    "cmd"?: string;
+    "status": string;
+    "startedAt": string;
+    "exitCode"?: number | null;
+    "durationMs"?: number | null;
+    "stdout": string;
+    "stderr": string;
+    "stdoutTruncated": boolean;
+    "stderrTruncated": boolean;
+    "hasOutput": boolean;
+}
+
+/**
+ * TaskPageDto is one page of the persisted task list.
+ */
+export interface TaskPageDto {
+    "tasks": TaskDto[] | null;
+    "total": number;
+    "page": number;
+    "pageSize": number;
+}
+
+/**
+ * TaskParamsDto is the parameter snapshot used by the rerun button.
+ */
+export interface TaskParamsDto {
+    "taskId": string;
+    "pluginId": string;
+    "taskType": string;
+    "formData": { [_ in string]?: any } | null;
+    "sensitiveFields"?: string[] | null;
+}
+
+/**
+ * TerminalSupportDto reports whether interactive runs can be launched in this build/platform.
+ */
+export interface TerminalSupportDto {
+    "available": boolean;
+    "reason"?: string;
 }
 
 /**

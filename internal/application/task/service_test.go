@@ -2,6 +2,7 @@ package task
 
 import (
 	"errors"
+	"io"
 	"reflect"
 	"sync"
 	"testing"
@@ -11,7 +12,26 @@ import (
 	"github.com/gududege/tool-center/internal/domain/plugin"
 	domainProcess "github.com/gududege/tool-center/internal/domain/process"
 	domainTask "github.com/gududege/tool-center/internal/domain/task"
+	"github.com/gududege/tool-center/internal/infrastructure/logging"
 )
+
+func newTestLogManager(t *testing.T) *logging.Manager {
+	t.Helper()
+	manager, err := logging.New(logging.Config{
+		Dir:                  t.TempDir(),
+		Level:                logging.LevelInfo,
+		RetentionDays:        90,
+		CompressThresholdMiB: 1,
+		MaxInlineMiB:         16,
+		Stdout:               io.Discard,
+		Stderr:               io.Discard,
+	})
+	if err != nil {
+		t.Fatalf("create log manager: %v", err)
+	}
+	t.Cleanup(manager.Close)
+	return manager
+}
 
 // --- Stub implementations ---
 
@@ -428,6 +448,7 @@ func TestService_GetTaskOutput(t *testing.T) {
 		1000,
 		nil,
 		nil,
+		newTestLogManager(t),
 	)
 
 	taskID, _ := svc.RunPlugin("test-plugin", nil)

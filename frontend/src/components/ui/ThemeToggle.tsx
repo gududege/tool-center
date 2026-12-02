@@ -34,10 +34,10 @@ export function ThemeToggle() {
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 px-2 text-xs text-muted-foreground"
+          className="gap-1.5 px-2 text-muted-foreground"
           title={t('button.theme_switch')}
         >
-          <Icon className="h-3.5 w-3.5" />
+          <Icon aria-hidden className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">{t(`theme.${activeTheme.value}`)}</span>
         </Button>
       </DropdownMenuTrigger>

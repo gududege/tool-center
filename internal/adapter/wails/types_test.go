@@ -148,8 +148,8 @@ func TestSystemInfoDto(t *testing.T) {
 
 func TestSettingsDto(t *testing.T) {
 	dto := SettingsDto{
-		Theme:           "dark",
-		PluginDirectory: "./plugins",
+		Theme:         "dark",
+		DataDirectory: "./data",
 	}
 	if dto.Theme != "dark" {
 		t.Errorf("Theme = %s, want dark", dto.Theme)

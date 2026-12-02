@@ -111,3 +111,6 @@ tmp/
 # Task runner cache & agent state
 .task/
 .zcode/
+
+# Generated terminal relay payloads (built by the generate:relay task)
+internal/infrastructure/relayasset/files/relay_*.zst

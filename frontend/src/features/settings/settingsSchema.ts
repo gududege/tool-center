@@ -37,8 +37,21 @@ export const DEFAULT_RUNNER_OPTIONS: Record<string, string> = {
   powershell: '-ExecutionPolicy Bypass -File',
 }
 
-export const DEFAULT_PLUGIN_DIRECTORY = './plugins'
-export const DEFAULT_REGISTRY_DIRECTORY = './registry'
+export const DEFAULT_DATA_DIRECTORY = './data'
+export const DEFAULT_MAX_OUTPUT_LINES = 10000
+export const MIN_OUTPUT_LINES = 100
+export const MAX_OUTPUT_LINES = 1000000
+export const DEFAULT_LOG_LEVEL = 'info'
+export const DEFAULT_RETENTION_DAYS = 90
+export const DEFAULT_COMPRESS_THRESHOLD_MIB = 1
+export const DEFAULT_MAX_INLINE_MIB = 16
+export const MIN_RETENTION_DAYS = 1
+export const MAX_RETENTION_DAYS = 3650
+export const MIN_INLINE_MIB = 1
+export const MAX_INLINE_MIB = 1024
+
+export const LOG_LEVELS = ['debug', 'info', 'warn', 'error'] as const
+export type LogLevelOption = (typeof LOG_LEVELS)[number]
 
 /** General tab schema: appearance (accent color / font / font size / font weight) */
 export function getGeneralSchema(t?: TranslateFn) {
@@ -96,39 +109,23 @@ export function getGeneralSchema(t?: TranslateFn) {
         enum: FONT_WEIGHTS.map((w) => w.value),
         default: 400,
       },
-    },
-  }
-}
-
-/** Plugins tab schema: the plugin directory (where plugins are installed) and the registry directory */
-export function getPluginsSchema(t?: TranslateFn) {
-  return {
-    type: 'object' as const,
-    properties: {
-      pluginDirectory: {
-        type: 'string' as const,
-        title: _(t, 'settings.fields.plugin_directory', 'Plugin directory'),
+      maxOutputLines: {
+        type: 'integer' as const,
+        title: _(t, 'settings.fields.max_output_lines', 'Output line limit'),
         description: _(
           t,
-          'settings.desc.plugin_directory',
-          'Directory scanned for plugins. Relative paths resolve against the app working directory.',
+          'settings.desc.max_output_lines',
+          'Maximum number of output lines kept in the output panel (100–1,000,000).',
         ),
-      },
-      registryDirectory: {
-        type: 'string' as const,
-        title: _(t, 'settings.fields.registry_directory', 'Registry directory'),
-        description: _(
-          t,
-          'settings.desc.registry_directory',
-          'Directory scanned recursively for registry.json files. Relative paths resolve against the app working directory.',
-        ),
+        minimum: MIN_OUTPUT_LINES,
+        maximum: MAX_OUTPUT_LINES,
+        default: DEFAULT_MAX_OUTPUT_LINES,
       },
     },
   }
 }
 
-/**
- * Interpreter tab schema: one group per interpreter (path + arguments).
+/** Interpreter tab schema: one group per interpreter (path + arguments).
  * Fields are flattened and then grouped via ui:groups so BorderedObjectFieldTemplate renders them as cards.
  */
 export function getInterpreterSchema(t?: TranslateFn) {
@@ -199,7 +196,7 @@ export function buildGeneralUiSchema(
     'ui:groups': [
       {
         label: _(t, 'settings.groups.appearance', 'Appearance'),
-        fields: ['accentColor', 'fontFamily', 'monoFontFamily', 'fontSize', 'fontWeight'],
+        fields: ['accentColor', 'fontFamily', 'monoFontFamily', 'fontSize', 'fontWeight', 'maxOutputLines'],
       },
     ],
     accentColor: {
@@ -238,20 +235,6 @@ export function buildGeneralUiSchema(
       },
     },
   }
-}
-
-/**
- * Plugins tab uiSchema: a single card with no group heading.
- * For empty-label groups, BorderedObjectFieldTemplate renders only the card, without an h3.
- */
-export const PLUGINS_UI_SCHEMA: UiSchema = {
-  'ui:groups': [{ label: '', fields: ['pluginDirectory', 'registryDirectory'] }],
-  pluginDirectory: {
-    'ui:widget': 'folderPicker',
-  },
-  registryDirectory: {
-    'ui:widget': 'folderPicker',
-  },
 }
 
 export function buildInterpreterUiSchema(t: TranslateFn | undefined): UiSchema {

@@ -18,6 +18,8 @@ interface TabState {
   activateTab: (tabId: string) => void
   renameTab: (tabId: string, name: string) => RenameTabResult
   setTabData: (tabId: string, formData: Record<string, unknown>) => void
+  setTabInteractive: (tabId: string, interactive: boolean) => void
+  setTabPreview: (tabId: string, preview: boolean) => void
   setTabTaskId: (tabId: string, taskId: string) => void
   moveTab: (tabId: string, toIndex: number) => void
   /** Removes tabs whose plugin no longer exists; returns how many were removed. */
@@ -66,6 +68,8 @@ export const useTabStore = create<TabState>((set, get) => ({
       pluginId,
       name: nextDefaultName(pluginId, state.tabs),
       formData: {},
+      interactive: true,
+      preview: true,
     }
     set({
       _counter: counter,
@@ -116,6 +120,18 @@ export const useTabStore = create<TabState>((set, get) => ({
       tabs[index] = { ...tabs[index], formData }
       return { tabs }
     })
+  },
+
+  setTabInteractive: (tabId: string, interactive: boolean) => {
+    set((state) => ({
+      tabs: state.tabs.map((tab) => (tab.id === tabId ? { ...tab, interactive } : tab)),
+    }))
+  },
+
+  setTabPreview: (tabId: string, preview: boolean) => {
+    set((state) => ({
+      tabs: state.tabs.map((tab) => (tab.id === tabId ? { ...tab, preview } : tab)),
+    }))
   },
 
   setTabTaskId: (tabId: string, taskId: string) => {
@@ -185,6 +201,8 @@ export const useTabStore = create<TabState>((set, get) => ({
         pluginId: item.pluginId,
         name,
         formData: item.formData ?? {},
+        interactive: item.interactive ?? true,
+        preview: item.preview ?? true,
       })
     }
 

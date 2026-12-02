@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/gududege/tool-center/internal/domain/events"
@@ -254,7 +253,7 @@ func TestService_EmptyList(t *testing.T) {
 	}
 }
 
-func TestService_SaveAndLoadHistory(t *testing.T) {
+func TestService_Presets(t *testing.T) {
 	dir := t.TempDir()
 	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
 		"p1": {
@@ -265,105 +264,67 @@ func TestService_SaveAndLoadHistory(t *testing.T) {
 	}}
 	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
-	for i := 1; i <= 3; i++ {
-		if err := svc.SaveHistory("p1", "p1_1", map[string]any{"n": i}); err != nil {
-			t.Fatalf("SaveHistory failed: %v", err)
-		}
+	if err := svc.SavePreset("p1", "prod", map[string]any{"host": "a"}, false); err != nil {
+		t.Fatalf("SavePreset: %v", err)
+	}
+	if err := svc.SavePreset("p1", "dev", map[string]any{"host": "b"}, false); err != nil {
+		t.Fatalf("SavePreset: %v", err)
 	}
 
-	entries, err := svc.LoadHistory("p1")
+	presets, err := svc.ListPresets("p1")
 	if err != nil {
-		t.Fatalf("LoadHistory failed: %v", err)
+		t.Fatalf("ListPresets: %v", err)
 	}
-	if len(entries) != 3 {
-		t.Errorf("expected 3 entries, got %d", len(entries))
-	}
-
-	// The newest entry comes first (JSON numbers deserialize as float64)
-	if entries[0].FormData["n"].(float64) != 3 {
-		t.Errorf("expected newest entry n=3, got %v", entries[0].FormData["n"])
-	}
-	// The tab name is stored and used in the label.
-	if entries[0].TabName != "p1_1" {
-		t.Errorf("TabName = %q, want p1_1", entries[0].TabName)
-	}
-	if !strings.HasPrefix(entries[0].Label, "p1_1 · ") {
-		t.Errorf("Label = %q, want prefix %q", entries[0].Label, "p1_1 · ")
+	if len(presets) != 2 || presets[0].Name != "dev" || presets[1].Name != "prod" {
+		t.Fatalf("presets = %+v, want dev then prod", presets)
 	}
 
-	// Verify the file was written
-	path := filepath.Join(dir, "history.json")
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("history file not created: %v", err)
+	// Aliases are case-insensitive; a duplicate is rejected unless overwrite is set.
+	if err := svc.SavePreset("p1", "PROD", map[string]any{"host": "c"}, false); !errors.Is(err, ErrPresetExists) {
+		t.Fatalf("duplicate SavePreset error = %v, want ErrPresetExists", err)
+	}
+	if err := svc.SavePreset("p1", "PROD", map[string]any{"host": "c"}, true); err != nil {
+		t.Fatalf("overwrite SavePreset: %v", err)
+	}
+	presets, _ = svc.ListPresets("p1")
+	if len(presets) != 2 || presets[1].Name != "PROD" || presets[1].FormData["host"] != "c" {
+		t.Fatalf("after overwrite presets = %+v", presets)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "presets.json")); err != nil {
+		t.Errorf("presets file not created: %v", err)
+	}
+
+	if err := svc.DeletePreset("p1", "dev"); err != nil {
+		t.Fatalf("DeletePreset: %v", err)
+	}
+	presets, _ = svc.ListPresets("p1")
+	if len(presets) != 1 || presets[0].Name != "PROD" {
+		t.Fatalf("after delete presets = %+v", presets)
 	}
 }
 
-func TestService_SaveHistory_KeepsDuplicateEntries(t *testing.T) {
-	dir := t.TempDir()
-	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
-		"p1": {
-			Metadata:  plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"},
-			Directory: dir,
-			Execution: plugin.ExecutionDefinition{Target: filepath.Join(dir, "tool.exe")},
-		},
-	}}
-	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
-
-	// history.json does not deduplicate: running the same parameters twice keeps both entries.
-	for i := 0; i < 2; i++ {
-		if err := svc.SaveHistory("p1", "p1_1", map[string]any{"same": true}); err != nil {
-			t.Fatalf("SaveHistory failed: %v", err)
-		}
-	}
-
-	entries, err := svc.LoadHistory("p1")
-	if err != nil {
-		t.Fatalf("LoadHistory failed: %v", err)
-	}
-	if len(entries) != 2 {
-		t.Fatalf("expected 2 entries, got %d", len(entries))
-	}
-}
-
-func TestService_SaveHistory_RollingMax20(t *testing.T) {
-	dir := t.TempDir()
-	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
-		"p1": {
-			Metadata:  plugin.PluginMetadata{ID: "p1", Name: "Plugin 1"},
-			Directory: dir,
-			Execution: plugin.ExecutionDefinition{Target: filepath.Join(dir, "tool.exe")},
-		},
-	}}
-	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
-
-	for i := 1; i <= 22; i++ {
-		if err := svc.SaveHistory("p1", "p1_1", map[string]any{"n": i}); err != nil {
-			t.Fatalf("SaveHistory failed: %v", err)
-		}
-	}
-
-	entries, err := svc.LoadHistory("p1")
-	if err != nil {
-		t.Fatalf("LoadHistory failed: %v", err)
-	}
-	if len(entries) != 20 {
-		t.Errorf("expected 20 entries, got %d", len(entries))
-	}
-	if entries[0].FormData["n"].(float64) != 22 {
-		t.Errorf("expected newest entry n=22, got %v", entries[0].FormData["n"])
-	}
-	if entries[19].FormData["n"].(float64) != 3 {
-		t.Errorf("expected oldest kept entry n=3, got %v", entries[19].FormData["n"])
-	}
-}
-
-func TestService_SaveHistory_PluginNotFound(t *testing.T) {
+func TestService_Presets_PluginNotFound(t *testing.T) {
 	repo := &stubPluginRepo{plugins: make(map[string]*plugin.Plugin)}
 	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
 
-	err := svc.SaveHistory("missing", "missing_1", map[string]any{})
-	if err == nil {
+	if err := svc.SavePreset("missing", "x", map[string]any{}, false); err == nil {
 		t.Error("expected error when plugin not found")
+	}
+	if _, err := svc.ListPresets("missing"); err == nil {
+		t.Error("expected error when plugin not found")
+	}
+}
+
+func TestService_Presets_RejectsEmptyName(t *testing.T) {
+	dir := t.TempDir()
+	repo := &stubPluginRepo{plugins: map[string]*plugin.Plugin{
+		"p1": {Metadata: plugin.PluginMetadata{ID: "p1"}, Directory: dir},
+	}}
+	svc := NewService(repo, nil, &testBus{}, defaultSettingsProvider())
+
+	if err := svc.SavePreset("p1", "   ", map[string]any{}, false); err == nil {
+		t.Error("expected error for empty preset name")
 	}
 }
 

@@ -84,7 +84,7 @@
         },
         "workingDirectory": {
           "type": "string",
-          "description": "Working directory (optional); defaults to the plugin directory."
+          "description": "Working directory for the child process (optional). When empty the process inherits the application's working directory; relative values are resolved against that directory, not the plugin directory."
         },
         "environment": {
           "type": "object",
@@ -163,6 +163,9 @@
         "separator": {
           "type": "string",
           "description": "Separator for join/equals styles; defaults to a comma."
+        },
+        "defaultValue": {
+          "description": "Backend fallback used when the form field is absent from the submitted data. It is not rendered by the form and is not applied by the command Preview; prefer the schema default for visible defaults."
         }
       }
     }

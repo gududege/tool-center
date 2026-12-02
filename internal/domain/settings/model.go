@@ -1,5 +1,7 @@
 package settings
 
+import "fmt"
+
 // Settings holds the system configuration
 type Settings struct {
 	// Theme: system (follow the OS, default) | light | dark
@@ -12,15 +14,25 @@ type Settings struct {
 	FontFamily     string
 	MonoFontFamily string
 	// FontSize is the base font size (px); FontWeight is the font weight (300/400/600/700).
-	FontSize        int
-	FontWeight      int
-	PluginDirectory string
-	// RegistryDirectory is scanned recursively for plugin registry.json files (the plugin
-	// repository's generated index); installing a plugin from it writes into PluginDirectory.
-	RegistryDirectory string
+	FontSize   int
+	FontWeight int
+	// DataDirectory is the root that holds the three fixed subdirectories plugins/, registry/ and
+	// log/. It replaces the former separate plugin/registry directory settings. A relative value is
+	// resolved against the application base directory (the executable's directory), not the process
+	// working directory.
+	DataDirectory string
+	// Log configures the four log files under <DataDirectory>/log.
+	Log LogSettings
+	// MaxOutputLines caps how many output lines the output panel renders in memory.
 	MaxOutputLines    int
-	MaxTaskHistory    int
 	AutoReloadPlugins bool
+
+	// PluginDirectory and RegistryDirectory are the pre-DataDirectory fields. They are kept as
+	// runtime-only values for legacy callers and tests: they are never persisted and the
+	// application services resolve the real directories from DataDirectory through a
+	// DataPathsProvider.
+	PluginDirectory   string `json:"-"`
+	RegistryDirectory string `json:"-"`
 	Language          string
 	SidebarCollapsed  bool
 	SidebarSize       int
@@ -48,6 +60,12 @@ type OpenTab struct {
 	PluginID string
 	Name     string
 	FormData map[string]any
+	// Interactive selects the run mode of this tab. Nil means the tab predates the field and
+	// defaults to interactive (the UI switch is on by default).
+	Interactive *bool
+	// Preview shows the command preview block. Nil means the tab predates the field and defaults
+	// to visible (preview is on by default).
+	Preview *bool
 }
 
 // RuntimeState is the runtime state
@@ -56,6 +74,117 @@ type RuntimeState struct {
 	LoadedPlugins  int
 	RunningTasks   int
 	ActiveSessions int
+}
+
+// LogSettings configures the application log level and the log retention/compression policy.
+// The zero value is valid and normalizes to the defaults, so an older settings.json without the
+// nested Log object keeps working.
+type LogSettings struct {
+	// Level is one of debug/info/warn/error and filters application.log only; the task and output
+	// logs are always written.
+	Level string
+	// RetentionDays is how many days date-suffixed log files are kept. Files without a date suffix
+	// (the current files) are never deleted by retention.
+	RetentionDays int
+	// CompressThresholdMiB is the per-stream size above which the output is stored as
+	// base64(zstd) instead of plain text.
+	CompressThresholdMiB int
+	// MaxInlineMiB caps the compressed, base64-encoded size stored in one output line. Larger
+	// streams keep their tail and are marked as truncated.
+	MaxInlineMiB int
+}
+
+const (
+	LogLevelDebug = "debug"
+	LogLevelInfo  = "info"
+	LogLevelWarn  = "warn"
+	LogLevelError = "error"
+
+	DefaultRetentionDays        = 90
+	DefaultCompressThresholdMiB = 1
+	DefaultMaxInlineMiB         = 16
+
+	MinRetentionDays        = 1
+	MaxRetentionDays        = 3650
+	MinCompressThresholdMiB = 1
+	MaxCompressThresholdMiB = 1024
+	MinMaxInlineMiB         = 1
+	MaxMaxInlineMiB         = 1024
+
+	DefaultMaxOutputLines = 10000
+	MinMaxOutputLines     = 100
+	MaxMaxOutputLines     = 1000000
+)
+
+// Validate rejects out-of-range log values. The frontend enforces the same ranges; this is the
+// authoritative check.
+func (l LogSettings) Validate() error {
+	switch l.Level {
+	case LogLevelDebug, LogLevelInfo, LogLevelWarn, LogLevelError:
+	default:
+		return fmt.Errorf("invalid log level %q", l.Level)
+	}
+	if l.RetentionDays < MinRetentionDays || l.RetentionDays > MaxRetentionDays {
+		return fmt.Errorf("retention days must be between %d and %d", MinRetentionDays, MaxRetentionDays)
+	}
+	if l.CompressThresholdMiB < MinCompressThresholdMiB || l.CompressThresholdMiB > MaxCompressThresholdMiB {
+		return fmt.Errorf("compression threshold must be between %d and %d MiB", MinCompressThresholdMiB, MaxCompressThresholdMiB)
+	}
+	if l.MaxInlineMiB < MinMaxInlineMiB || l.MaxInlineMiB > MaxMaxInlineMiB {
+		return fmt.Errorf("inline cap must be between %d and %d MiB", MinMaxInlineMiB, MaxMaxInlineMiB)
+	}
+	if l.MaxInlineMiB < l.CompressThresholdMiB {
+		return fmt.Errorf("inline cap (%d MiB) must not be smaller than the compression threshold (%d MiB)", l.MaxInlineMiB, l.CompressThresholdMiB)
+	}
+	return nil
+}
+
+// DefaultLogSettings returns the default log policy (info, 90 days, 1 MiB inline threshold,
+// 16 MiB compressed cap).
+func DefaultLogSettings() LogSettings {
+	return LogSettings{
+		Level:                LogLevelInfo,
+		RetentionDays:        DefaultRetentionDays,
+		CompressThresholdMiB: DefaultCompressThresholdMiB,
+		MaxInlineMiB:         DefaultMaxInlineMiB,
+	}
+}
+
+// Normalized repairs missing or out-of-range values. The inline cap is always kept at or above
+// the compression threshold.
+func (l LogSettings) Normalized() LogSettings {
+	switch l.Level {
+	case LogLevelDebug, LogLevelInfo, LogLevelWarn, LogLevelError:
+	default:
+		l.Level = LogLevelInfo
+	}
+	if l.RetentionDays == 0 {
+		l.RetentionDays = DefaultRetentionDays
+	}
+	if l.CompressThresholdMiB == 0 {
+		l.CompressThresholdMiB = DefaultCompressThresholdMiB
+	}
+	if l.MaxInlineMiB == 0 {
+		l.MaxInlineMiB = DefaultMaxInlineMiB
+	}
+
+	l.RetentionDays = clamp(l.RetentionDays, MinRetentionDays, MaxRetentionDays)
+	l.CompressThresholdMiB = clamp(l.CompressThresholdMiB, MinCompressThresholdMiB, MaxCompressThresholdMiB)
+	l.MaxInlineMiB = clamp(l.MaxInlineMiB, MinMaxInlineMiB, MaxMaxInlineMiB)
+	if l.MaxInlineMiB < l.CompressThresholdMiB {
+		l.MaxInlineMiB = l.CompressThresholdMiB
+	}
+	return l
+}
+
+func clamp(value, low, high int) int {
+	if value < low {
+		return low
+	}
+	if value > high {
+		return high
+	}
+	return value
 }
 
 // DefaultSettings returns the default configuration
@@ -67,10 +196,11 @@ func DefaultSettings() *Settings {
 		MonoFontFamily:    "Geist Mono",
 		FontSize:          14,
 		FontWeight:        400,
+		DataDirectory:     "./data",
+		Log:               DefaultLogSettings(),
 		PluginDirectory:   "./plugins",
 		RegistryDirectory: "./registry",
-		MaxOutputLines:    10000,
-		MaxTaskHistory:    100,
+		MaxOutputLines:    DefaultMaxOutputLines,
 		AutoReloadPlugins: false,
 		Language:          "en",
 		SidebarCollapsed:  false,

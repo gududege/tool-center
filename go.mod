@@ -3,6 +3,7 @@ module github.com/gududege/tool-center
 go 1.27
 
 require (
+	github.com/klauspost/compress v1.18.7
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/sys v0.48.0

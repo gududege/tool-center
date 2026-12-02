@@ -42,11 +42,8 @@ function mockT(key: string) {
 function createMockSettings(overrides: Partial<SettingsDto> = {}): SettingsDto {
   return {
     theme: 'dark',
-    pluginDirectory: './plugins',
-    registryDirectory: './registry',
+    dataDirectory: './data',
     maxOutputLines: 10000,
-    maxTaskHistory: 100,
-    autoReloadPlugins: false,
     language: 'en',
     windowWidth: 1200,
     windowHeight: 800,

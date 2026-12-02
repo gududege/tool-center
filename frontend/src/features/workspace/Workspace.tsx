@@ -77,20 +77,19 @@ export function Workspace() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Browser-style closable tabs: double-click a name to rename, drag to reorder */}
-      <div className="flex items-center border-b border-border p-1">
-        {/* The scroller keeps 4px of padding so the drop indicator on the first/last tab is not
-            clipped by the overflow container; the outer padding adds the rest of the gap. */}
-        <div className="flex gap-1.5 overflow-x-auto px-1">
+      {/* Underline tabs, same UI as the settings dialog: underline is the accent color.
+          Double-click a name to rename, drag to reorder. */}
+      <div className="flex h-9 items-center border-b border-border px-2">
+        <div className="flex h-full items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => (
             <div
               key={tab.id}
               draggable={rename?.id !== tab.id}
               className={cn(
-                'group relative flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs cursor-pointer select-none transition-colors',
+                'group relative flex h-full items-center gap-1.5 px-3 text-xs cursor-pointer select-none whitespace-nowrap transition-colors',
                 activeTabId === tab.id
-                  ? 'border-primary bg-background text-foreground shadow-sm'
-                  : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
+                  ? 'text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-primary'
+                  : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground',
                 dragId === tab.id && 'opacity-50',
               )}
               onClick={() => activateTab(tab.id)}
@@ -153,14 +152,16 @@ export function Workspace() {
                 <span title={tab.name}>{tab.name}</span>
               )}
               <button
-                className="ml-1 rounded-sm opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                data-danger="true"
+                className="ml-1 rounded-sm opacity-0 transition-opacity group-hover:opacity-100 hover:bg-primary/10 hover:text-primary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                 onClick={(e) => {
                   e.stopPropagation()
                   closeTab(tab.id)
                 }}
+                title={`${t('common.close')} ${tab.name}`}
                 aria-label={`${t('common.close')} ${tab.name}`}
               >
-                <X className="h-3.5 w-3.5" />
+                <X aria-hidden className="h-3.5 w-3.5" />
               </button>
             </div>
           ))}

@@ -2,7 +2,6 @@ package wails
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/gududege/tool-center/internal/application/plugin"
 	domainPlugin "github.com/gududege/tool-center/internal/domain/plugin"
@@ -13,7 +12,7 @@ type PluginApi struct {
 	service *plugin.Service
 }
 
-// NewPluginApi creates the plugin API
+// NewPluginApi creates the plugin API.
 func NewPluginApi(service *plugin.Service) *PluginApi {
 	return &PluginApi{service: service}
 }
@@ -70,31 +69,34 @@ func (a *PluginApi) ValidateFormData(pluginID string, data map[string]any) (*Val
 	return &ValidationResultDto{Valid: true}, nil
 }
 
-// SavePluginHistory saves the current parameters to history.json in the plugin directory
-func (a *PluginApi) SavePluginHistory(pluginID, tabName string, data map[string]any) error {
-	if err := a.service.SaveHistory(pluginID, tabName, data); err != nil {
-		return fmt.Errorf("save plugin history %s: %w", pluginID, err)
+// ListPresets returns the named parameter snapshots stored in the plugin directory.
+func (a *PluginApi) ListPresets(pluginID string) ([]PresetDto, error) {
+	presets, err := a.service.ListPresets(pluginID)
+	if err != nil {
+		return nil, fmt.Errorf("list presets for %s: %w", pluginID, err)
+	}
+	dtos := make([]PresetDto, len(presets))
+	for i, p := range presets {
+		dtos[i] = PresetDto{Name: p.Name, FormData: p.FormData}
+	}
+	return dtos, nil
+}
+
+// SavePreset stores one named snapshot. The frontend sends already-masked values (passwords blank,
+// binary fields removed); overwrite replaces an existing alias after the user confirms.
+func (a *PluginApi) SavePreset(pluginID, name string, formData map[string]any, overwrite bool) error {
+	if err := a.service.SavePreset(pluginID, name, formData, overwrite); err != nil {
+		return fmt.Errorf("save preset %q for %s: %w", name, pluginID, err)
 	}
 	return nil
 }
 
-// GetPluginHistory returns the plugin parameter history list
-func (a *PluginApi) GetPluginHistory(pluginID string) ([]PluginHistoryEntryDto, error) {
-	entries, err := a.service.LoadHistory(pluginID)
-	if err != nil {
-		return nil, fmt.Errorf("get plugin history %s: %w", pluginID, err)
+// DeletePreset removes one named snapshot.
+func (a *PluginApi) DeletePreset(pluginID, name string) error {
+	if err := a.service.DeletePreset(pluginID, name); err != nil {
+		return fmt.Errorf("delete preset %q for %s: %w", name, pluginID, err)
 	}
-
-	dtos := make([]PluginHistoryEntryDto, len(entries))
-	for i, e := range entries {
-		dtos[i] = PluginHistoryEntryDto{
-			Timestamp: e.Timestamp.Format(time.RFC3339),
-			Label:     e.Label,
-			TabName:   e.TabName,
-			FormData:  e.FormData,
-		}
-	}
-	return dtos, nil
+	return nil
 }
 
 func pluginToSummary(p *domainPlugin.Plugin) PluginSummaryDto {

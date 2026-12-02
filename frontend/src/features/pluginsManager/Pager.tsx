@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useT } from '../../contexts/TranslationContext'
 import { PAGE_SIZES } from './usePagedFilter'
@@ -41,6 +42,7 @@ export function Pager({ total, page, pageCount, pageSize, onPage, onPageSize }: 
           disabled={page <= 1}
           onClick={() => onPage(page - 1)}
         >
+          <ChevronLeft aria-hidden />
           {t('plugins_manager.prev', 'Prev')}
         </Button>
         <span className="tabular-nums">
@@ -53,6 +55,7 @@ export function Pager({ total, page, pageCount, pageSize, onPage, onPageSize }: 
           onClick={() => onPage(page + 1)}
         >
           {t('plugins_manager.next', 'Next')}
+          <ChevronRight aria-hidden />
         </Button>
       </div>
     </div>

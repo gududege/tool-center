@@ -220,7 +220,7 @@ export function ExploreTab({ refreshKey, onChanged }: ExploreTabProps) {
               <div className="flex flex-none items-center">
                 <Button
                   size="sm"
-                  variant={local && !sameVersion ? 'default' : 'outline'}
+                  variant={sameVersion ? 'soft' : 'default'}
                   disabled={sameVersion || busyId !== null}
                   onClick={() => requestInstall(plugin)}
                 >
@@ -261,12 +261,12 @@ export function ExploreTab({ refreshKey, onChanged }: ExploreTabProps) {
               {pending?.kind === 'conflict'
                 ? t(
                     'plugins_manager.overwrite_desc',
-                    'A plugin with this id is already installed. Installing replaces its files; plugin history is kept.',
+                    'A plugin with this id is already installed. Installing replaces its files; saved presets are kept.',
                   )
                 : fillTemplate(
                     t(
                       'plugins_manager.update_desc',
-                      '{name}: v{from} to v{to} from {registry}. The plugin files will be replaced; plugin history is kept.',
+                      '{name}: v{from} to v{to} from {registry}. The plugin files will be replaced; saved presets are kept.',
                     ),
                     {
                       name: pending?.plugin.name ?? '',

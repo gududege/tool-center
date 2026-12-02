@@ -36,7 +36,6 @@ func TestService_SaveSettings(t *testing.T) {
 		Theme:           "light",
 		PluginDirectory: "./custom-plugins",
 		MaxOutputLines:  5000,
-		MaxTaskHistory:  50,
 	}
 
 	if err := svc.SaveSettings(s); err != nil {
@@ -77,8 +76,8 @@ func TestService_FilePersistence(t *testing.T) {
 	repo1 := infraSettings.NewRepository(tmpFile)
 	svc1 := NewService(repo1)
 	svc1.SaveSettings(&settings.Settings{
-		Theme:           "light",
-		PluginDirectory: "./my-plugins",
+		Theme:         "light",
+		DataDirectory: "./my-data",
 	})
 	data1, _ := os.ReadFile(tmpFile)
 	if len(data1) == 0 {
@@ -92,8 +91,8 @@ func TestService_FilePersistence(t *testing.T) {
 	if loaded.Theme != "light" {
 		t.Errorf("Theme = %s, want light", loaded.Theme)
 	}
-	if loaded.PluginDirectory != "./my-plugins" {
-		t.Errorf("PluginDirectory = %s, want ./my-plugins", loaded.PluginDirectory)
+	if loaded.DataDirectory != "./my-data" {
+		t.Errorf("DataDirectory = %s, want ./my-data", loaded.DataDirectory)
 	}
 }
 

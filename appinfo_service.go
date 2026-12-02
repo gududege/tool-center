@@ -44,6 +44,14 @@ func NewAppInfoService() *AppInfoService {
 	return svc
 }
 
+// Version returns the application version declared in build/config.yml.
+// It is not exposed to the frontend: GetAppInfo carries it for the About page.
+//
+//wails:ignore
+func (a *AppInfoService) Version() string {
+	return a.version
+}
+
 // GetAppInfo returns the version and repository URL (About page).
 func (a *AppInfoService) GetAppInfo() wails.AppInfoDto {
 	return wails.AppInfoDto{

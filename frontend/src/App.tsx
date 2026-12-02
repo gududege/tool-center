@@ -3,12 +3,12 @@ import { MainLayout } from './layouts/MainLayout'
 import { Sidebar } from './features/sidebar'
 import { Workspace } from './features/workspace'
 import { TaskPanel } from './features/taskPanel'
-import { OutputViewer } from './features/outputPanel'
+import { OutputDialog } from './features/outputPanel/OutputDialog'
 import { useTaskEvents } from './hooks/useTaskEvents'
 import { useTheme } from './hooks/useTheme'
-import { useWailsEvent } from './hooks/useWailsEvent'
 import { useRestoreTabs } from './hooks/useRestoreTabs'
 import { useSettingsStore } from './stores/settingsStore'
+import { useOutputDialogStore } from './stores/outputDialogStore'
 import { useT } from './contexts/TranslationContext'
 import { applyAppearance } from './lib/appearance'
 import { initTabPersistence } from './lib/tabPersistence'
@@ -23,8 +23,7 @@ export default function App() {
   const { t, lang, setLanguage: setUILanguage } = useT()
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [bottomTab, setBottomTab] = useState<'tasks' | 'output'>('tasks')
-  const [outputTaskId, setOutputTaskId] = useState<string | null>(null)
+  const openOutput = useOutputDialogStore((s) => s.open)
 
   // Ensure settings are read to initialize the layout only once; later theme changes don't reset user focus
   const layoutInit = useRef(false)
@@ -49,7 +48,6 @@ export default function App() {
     if (!settings || layoutInit.current) return
     layoutInit.current = true
     setSidebarCollapsed(settings.sidebarCollapsed)
-    setBottomTab(settings.bottomTab as 'tasks' | 'output')
     if (settings.language && settings.language !== lang) {
       setUILanguage(settings.language)
     }
@@ -64,22 +62,11 @@ export default function App() {
   // Register global event listeners
   useTaskEvents()
 
-  // Auto switch to the task tab when a new task arrives
-  useWailsEvent('task:created', () => {
-    setBottomTab('tasks')
-  })
-
   // Sidebar toggle → save
   const handleToggleSidebar = () => {
     const next = !sidebarCollapsed
     setSidebarCollapsed(next)
     updateLayout({ sidebarCollapsed: next })
-  }
-
-  // Tab change → save
-  const handleBottomTabChange = (tab: 'tasks' | 'output') => {
-    setBottomTab(tab)
-    updateLayout({ bottomTab: tab })
   }
 
   // Panel resize → save with 300ms debounce (no re-render during drag that could affect panel internal state)
@@ -101,23 +88,8 @@ export default function App() {
     }, 300)
   }, [updateLayout])
 
-  // Switch to the output tab and show its output when a task is clicked
-  const handleTaskClick = (taskId: string) => {
-    setOutputTaskId(taskId)
-    setBottomTab('output')
-  }
-
-  // Bottom panel content
-  const bottomContent =
-    bottomTab === 'tasks' ? (
-      <TaskPanel onTaskClick={handleTaskClick} />
-    ) : outputTaskId ? (
-      <OutputViewer key={outputTaskId} taskId={outputTaskId} />
-    ) : (
-      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-        {t('panel.select_task')}
-      </div>
-    )
+  // Output lives in a one-at-a-time popup; the task list opens it.
+  const bottomContent = <TaskPanel onTaskClick={openOutput} />
 
   const sidebarSize = settings?.sidebarSize ?? 18
   const bottomPanelSize = settings?.bottomPanelSize ?? 35
@@ -132,18 +104,19 @@ export default function App() {
   }
 
   return (
-    <MainLayout
-      sidebar={<Sidebar />}
-      workspace={<Workspace />}
-      sidebarCollapsed={sidebarCollapsed}
-      sidebarSize={sidebarSize}
-      bottomPanelSize={bottomPanelSize}
-      onToggleSidebar={handleToggleSidebar}
-      bottomTab={bottomTab}
-      onBottomTabChange={handleBottomTabChange}
-      bottomContent={bottomContent}
-      onSidebarResize={handleSidebarResize}
-      onBottomResize={handleBottomResize}
-    />
+    <>
+      <MainLayout
+        sidebar={<Sidebar />}
+        workspace={<Workspace />}
+        sidebarCollapsed={sidebarCollapsed}
+        sidebarSize={sidebarSize}
+        bottomPanelSize={bottomPanelSize}
+        onToggleSidebar={handleToggleSidebar}
+        bottomContent={bottomContent}
+        onSidebarResize={handleSidebarResize}
+        onBottomResize={handleBottomResize}
+      />
+      <OutputDialog />
+    </>
   )
 }

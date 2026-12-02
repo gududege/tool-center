@@ -45,18 +45,18 @@ export function PluginsManagerDialog({ open, onClose }: PluginsManagerDialogProp
         </DialogHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
-          <div className="border-b border-border px-5 py-2">
-            <TabsList>
-              <TabsTrigger value="plugins">
+          <div className="border-b border-border px-5">
+            <TabsList variant="line" className="h-9 w-full justify-start rounded-none border-0 p-0">
+              <TabsTrigger value="plugins" className="flex-none px-3 text-xs">
                 {t('plugins_manager.tab_plugins', 'Plugins')}
               </TabsTrigger>
-              <TabsTrigger value="explore">
+              <TabsTrigger value="explore" className="flex-none px-3 text-xs">
                 {t('plugins_manager.tab_explore', 'Explore')}
               </TabsTrigger>
-              <TabsTrigger value="registry">
+              <TabsTrigger value="registry" className="flex-none px-3 text-xs">
                 {t('plugins_manager.tab_registry', 'Registry')}
               </TabsTrigger>
-              <TabsTrigger value="proxy">
+              <TabsTrigger value="proxy" className="flex-none px-3 text-xs">
                 {t('plugins_manager.tab_proxy', 'Proxy')}
               </TabsTrigger>
             </TabsList>

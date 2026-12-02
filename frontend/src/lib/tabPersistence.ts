@@ -34,13 +34,21 @@ function toOpenTabs(tabs: Tab[]): OpenTabDto[] {
     pluginId: tab.pluginId,
     name: tab.name,
     formData: tab.formData,
+    interactive: tab.interactive,
+    preview: tab.preview,
   }))
 }
 
 function sameStructure(a: Tab[], b: Tab[]): boolean {
   if (a.length !== b.length) return false
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i].id !== b[i].id || a[i].pluginId !== b[i].pluginId || a[i].name !== b[i].name) {
+    if (
+      a[i].id !== b[i].id ||
+      a[i].pluginId !== b[i].pluginId ||
+      a[i].name !== b[i].name ||
+      a[i].interactive !== b[i].interactive ||
+      a[i].preview !== b[i].preview
+    ) {
       return false
     }
   }
